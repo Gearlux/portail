@@ -1,6 +1,9 @@
 // A table's columns: each dragged wider or narrower by the right edge of its header, and a value too long for its
 // column cut with an ellipsis at the end the column picks — a click on the ellipsis moves the cut to the other end.
 //
+// A list that is no table shares the cut: it writes its values with `Portail.cutText(text, classes)`, keeps the side
+// itself (the box's `direction: rtl` cuts on the left) and asks `Portail.onCutEnd(box, clientX, side)` on a click.
+//
 // A page loads this script after `portail/shell.js`, writes each cell that may be cut with `Portail.cutText(text)`,
 // and hands its table over once:
 //
@@ -32,7 +35,17 @@
   ));
 
   // A cell's text as one that can be cut at either end: the box cuts, the span keeps the text itself left to right.
-  Portail.cutText = (text) => `<div class="portail-cut"><span>${escape(text)}</span></div>`;
+  // `classes` — the page's own, beside the cut's.
+  Portail.cutText = (text, classes = "") => (
+    `<div class="${escape(`portail-cut ${classes}`.trim())}"><span>${escape(text)}</span></div>`
+  );
+
+  // Whether a click at `clientX` is on the ellipsis of `box`, cut at `side`: never on a value that fits.
+  Portail.onCutEnd = (box, clientX, side) => {
+    if (box.scrollWidth <= box.clientWidth) return false;
+    const at = box.getBoundingClientRect();
+    return (side === "left" ? clientX - at.left : at.right - clientX) < ELLIPSIS_PX;
+  };
 
   // What was kept, reduced to what it may hold: anything else is left out, never an error.
   function kept(saved) {
@@ -124,17 +137,16 @@
     table.addEventListener("click", (e) => {
       if (e.target.closest(".portail-grip")) { e.stopPropagation(); return; }
       const box = e.target.closest(".portail-cut");
-      if (!box || box.scrollWidth <= box.clientWidth) return;
+      if (!box) return;
       const cell = box.closest("td, th");
       if (!cell || cell.closest("table") !== table) return;
       const th = headers()[cell.cellIndex];
       const name = th ? key(th) : "";
       if (!name) return;
-      const at = box.getBoundingClientRect();
-      const left = side(name) === "left";
-      if ((left ? e.clientX - at.left : at.right - e.clientX) >= ELLIPSIS_PX) return;
+      const at = side(name);
+      if (!Portail.onCutEnd(box, e.clientX, at)) return;
       e.stopPropagation();
-      state.cuts[name] = left ? "right" : "left";  // the whole column moves, so its rows stay alike
+      state.cuts[name] = at === "left" ? "right" : "left";  // the whole column moves, so its rows stay alike
       rules();
       keep();
     }, true);

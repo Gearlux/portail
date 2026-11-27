@@ -198,3 +198,28 @@ class TestWhatTheRulesReach:
         assert _width(page, nested) != pytest.approx(width, abs=1)
         assert _cut(page, nested) == "ltr"
         assert _width(page, "tr.wide > td") > width
+
+
+class TestAListThatIsNoTable:
+    """A page's own list writes its values with ``cutText`` and asks ``onCutEnd`` where a click lands."""
+
+    _ASK = """([side, from]) => {
+      const box = document.querySelector("#plain .name");
+      const at = box.getBoundingClientRect();
+      return Portail.onCutEnd(box, from < 0 ? at.right + from : at.left + from, side); }"""
+
+    def _listed(self, page: Any, text: str) -> None:
+        page.evaluate(
+            """(text) => document.body.insertAdjacentHTML("beforeend",
+                 `<div id="plain" style="width:120px">${Portail.cutText(text, "name")}</div>`)""",
+            text,
+        )
+
+    def test_only_the_cut_end_of_a_cut_value_is_its_ellipsis(self, page: Any) -> None:
+        self._listed(page, "capture_" * 20)
+        asked = [["left", 4], ["left", 60], ["left", -4], ["right", -4], ["right", 4]]
+        assert [page.evaluate(self._ASK, one) for one in asked] == [True, False, False, True, False]
+
+    def test_a_value_that_fits_has_none(self, page: Any) -> None:
+        self._listed(page, "ab")
+        assert page.evaluate(self._ASK, ["left", 4]) is False

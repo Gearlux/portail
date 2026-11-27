@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The format follows
 - **A table's columns** (`portail/columns.js`, `Portail.columns`): each column is dragged wider or narrower by the
   right edge of its header (a double-click gives it its own width back), and a value too long for its column is cut
   with an ellipsis a click moves to the other end. The page keeps the widths and the cuts where it likes.
+  A list that is no table shares the cut (`Portail.cutText`, `Portail.onCutEnd`).
 
 ### Fixed
 - **The scrollbars follow the page's colours** — `portail/shell.css` declares the page dark (`color-scheme`) and mixes

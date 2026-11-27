@@ -36,6 +36,20 @@ A header cell must be positioned (`position: relative` or `sticky`): its grip li
   left, the end of a value shows (a file name's timestamp); cut on the right, its start. The whole column moves, so
   its rows stay alike. A click anywhere else on the value is the page's own.
 
+## A list that is no table
+
+The cut works on its own: write each value with `Portail.cutText(text, "your-class")`, keep the side in your own page,
+cut on the left with `direction: rtl; text-align: left` on the box, and ask on a click:
+
+```js
+row.onclick = (event) => {
+  const box = event.target.closest(".portail-cut");
+  const side = list.classList.contains("cut-left") ? "left" : "right";
+  if (box && Portail.onCutEnd(box, event.clientX, side)) list.classList.toggle("cut-left");
+  else open(row);
+};
+```
+
 ## What is kept
 
 `save` is given `{widths: {column: pixels}, cuts: {column: "left" | "right"}}` — only the columns the person changed.

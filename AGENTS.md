@@ -117,6 +117,8 @@ Usage: [`docs/columns.md`](docs/columns.md).
 - **Widths and cuts are style rules by a column's place**, so rows added later need no call; they reach the table's
   own cells only, never a `colspan` cell or a nested table; a dragged width is `!important`, over the page's own style.
   (`tests/test_columns.py::TestWhatTheRulesReach`)
+- **Whether a click is on an ellipsis is asked in ONE place** (`Portail.onCutEnd`), by the table and by a page's own
+  list alike. (`tests/test_columns.py::TestAListThatIsNoTable`)
 - **A grip's press and an ellipsis' click are taken in the capture phase**: neither is the header's click nor the
   row's; any other click is the page's own. `save(state)` is called once per drag let go, per reset and per cut
   moved — never for the first draw or a `refresh`. (`tests/test_columns.py`)
