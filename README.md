@@ -131,6 +131,9 @@ The page loads the shell with relative addresses and names where ⏻ and ↻ go:
 <script>Portail.start({ buttons: "#top" });</script>
 ```
 
+`shell.css` also declares the page dark (`color-scheme: dark`) and draws every scrollbar from `--text` and `--bg`; a
+light page sets `color-scheme: light` in a style sheet linked after it.
+
 `Portail.beforeLeaving = async (what) => true` lets the page ask its own question before ⏻ / ↻ (return `false` to
 stay); `Portail.toast` is how a refusal is said. `create_shell(server)` is a Flask app holding only the shell.
 

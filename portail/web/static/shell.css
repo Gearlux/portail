@@ -1,6 +1,11 @@
 /* The page's shell (shell.js): ⏻ and ↻, the page a stopped or restarting server leaves, the not-answering bar.
    Colours come from the host page's variables when it defines them. */
 :root {
+  /* What the browser draws itself (scrollbars, a select's list, a checkbox) is dark as the page is; an app with a
+     light page says `color-scheme: light` in its own style sheet, linked after this one. */
+  color-scheme: dark;
+  /* Every scrollbar of the page (inherited): a thumb mixed from the page's own two colours, over what lies under it. */
+  scrollbar-color: color-mix(in srgb, var(--portail-text) 28%, var(--portail-bg)) transparent;
   --portail-bg: var(--bg, #1e1e1e);
   --portail-panel: var(--panel, #252526);
   --portail-text: var(--text, #d4d4d4);

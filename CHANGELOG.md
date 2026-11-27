@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- **The scrollbars follow the page's colours** — `portail/shell.css` declares the page dark (`color-scheme`) and mixes
+  every scrollbar's thumb from the page's text and background colours; they were the browser's light gray.
+
 ## [0.1.0a2] — 2026-11-27
 
 ### Added

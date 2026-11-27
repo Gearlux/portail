@@ -89,6 +89,15 @@ class TestOnTheAppsOwnApp:
         assert server.app() is made[0]
 
 
+class TestWhatTheBrowserDrawsItself:
+    """Without these a dark page gets the browser's light gray scrollbars."""
+
+    def test_the_shells_style_declares_the_page_dark_and_colours_its_scrollbars(self) -> None:
+        text = (STATIC / "shell.css").read_text()
+        assert "color-scheme: dark;" in text
+        assert re.search(r"scrollbar-color:[^;]*var\(--portail-text\)[^;]*var\(--portail-bg\)", text)
+
+
 class TestEveryAddressIsRelative:
     """A path proxy serves the app under a prefix: an address starting with ``/`` would leave it."""
 
