@@ -9,14 +9,14 @@ Root `AGENTS.md` rules are not repeated here.
   Flask page and is managed from the command line; portail holds everything that does not depend on what the
   workspace holds: serving (foreground or detached), `stop` / `restart` / `list` by the server's identity, the
   browser opened on an answer, the page's shell (`/api/meta`, ⏻, ↻, every open page told when its server goes), the
-  panes' layout (every pane dragged beside another), the jobs (background work with its progress and a stop), the
+  panes' layout (every pane dragged beside another), a table's columns (resized, cut at either end), the jobs (background work with its progress and a stop), the
   MCP server base, and the filter language a records list is searched with.
 - **The seam** (`portail/spec.py`): an app supplies an `AppSpec` (its name, CLI module, default port, state folder,
   whether its workspace is a `"file"` or a `"folder"`, `Hooks`) and a workspace implementing the `Served` protocol
   (`host`, `port`, `path`, `template`, `title`, `state_dir()`, `info()`; optionally `options`, the app's own serving
   options, and `page`, the part of the address its browser tab opens on). portail imports nothing of any app.
 - **Module map:** `spec` · `errors` · `serving` · `cli` · `web` (the shell, `pages`) · `web/static/` (vanilla JS, no
-  build step: `shell.js`, `layout.js`, `server-events.js`) · `layout` (the layout's shape rule) · `jobs` · `mcp` ·
+  build step: `shell.js`, `layout.js`, `columns.js`, `server-events.js`) · `layout` (the layout's shape rule) · `jobs` · `mcp` ·
   `query` · `protocols`.
 
 ## Rules
@@ -109,6 +109,17 @@ Usage: [`docs/layout.md`](docs/layout.md); reasons: [`docs/architecture.md`](doc
   it. Only the room the shares divide moves: a pane's padding and border are its own (`mover`), and every pane is
   `border-box`. (`tests/test_layout.py::TestFoldedPanes`, `::test_a_pane_not_shown_takes_no_room_even_with_padding`,
   `::test_a_border_follows_the_pointer_beside_panes_with_padding`)
+
+## A table's columns
+
+Usage: [`docs/columns.md`](docs/columns.md).
+
+- **Widths and cuts are style rules by a column's place**, so rows added later need no call; they reach the table's
+  own cells only, never a `colspan` cell or a nested table; a dragged width is `!important`, over the page's own style.
+  (`tests/test_columns.py::TestWhatTheRulesReach`)
+- **A grip's press and an ellipsis' click are taken in the capture phase**: neither is the header's click nor the
+  row's; any other click is the page's own. `save(state)` is called once per drag let go, per reset and per cut
+  moved — never for the first draw or a `refresh`. (`tests/test_columns.py`)
 
 ## Jobs, the MCP server base, the filter language, the protocols
 
