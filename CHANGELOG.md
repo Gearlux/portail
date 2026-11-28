@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0a3] — 2026-11-28
+
+### Added
+- **A table's columns** (`portail/columns.js`, `Portail.columns`): each column is dragged wider or narrower by the
+  right edge of its header (a double-click gives it its own width back), and a value too long for its column is cut
+  with an ellipsis a click moves to the other end. The page keeps the widths and the cuts where it likes.
+  A list that is no table shares the cut (`Portail.cutText`, `Portail.onCutEnd`).
+
+### Fixed
+- **The scrollbars follow the page's colours** — `portail/shell.css` declares the page dark (`color-scheme`) and mixes
+  every scrollbar's thumb from the page's text and background colours; they were the browser's light gray.
+
 ## [0.1.0a2] — 2026-11-27
 
 ### Added

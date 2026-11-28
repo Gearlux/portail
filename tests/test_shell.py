@@ -89,10 +89,21 @@ class TestOnTheAppsOwnApp:
         assert server.app() is made[0]
 
 
+class TestWhatTheBrowserDrawsItself:
+    """Without these a dark page gets the browser's light gray scrollbars."""
+
+    def test_the_shells_style_declares_the_page_dark_and_colours_its_scrollbars(self) -> None:
+        text = (STATIC / "shell.css").read_text()
+        assert "color-scheme: dark;" in text
+        assert re.search(r"scrollbar-color:[^;]*var\(--portail-text\)[^;]*var\(--portail-bg\)", text)
+
+
 class TestEveryAddressIsRelative:
     """A path proxy serves the app under a prefix: an address starting with ``/`` would leave it."""
 
-    @pytest.mark.parametrize("name", ["shell.js", "server-events.js", "layout.js", "index.html", "shell.css"])
+    @pytest.mark.parametrize(
+        "name", ["shell.js", "server-events.js", "layout.js", "columns.js", "index.html", "shell.css"]
+    )
     def test_no_shell_file_asks_by_an_absolute_path(self, name: str) -> None:
         text = (STATIC / name).read_text()
         absolute = re.findall(r"""(?:fetch\(|src=|href=|EventSource\(|Worker\(|url\()\s*["'`]/""", text)

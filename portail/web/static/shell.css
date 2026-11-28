@@ -1,6 +1,11 @@
 /* The page's shell (shell.js): ⏻ and ↻, the page a stopped or restarting server leaves, the not-answering bar.
    Colours come from the host page's variables when it defines them. */
 :root {
+  /* What the browser draws itself (scrollbars, a select's list, a checkbox) is dark as the page is; an app with a
+     light page says `color-scheme: light` in its own style sheet, linked after this one. */
+  color-scheme: dark;
+  /* Every scrollbar of the page (inherited): a thumb mixed from the page's own two colours, over what lies under it. */
+  scrollbar-color: color-mix(in srgb, var(--portail-text) 28%, var(--portail-bg)) transparent;
   --portail-bg: var(--bg, #1e1e1e);
   --portail-panel: var(--panel, #252526);
   --portail-text: var(--text, #d4d4d4);
@@ -39,3 +44,9 @@ body.exited { display: block; height: auto; padding: 2em; background: var(--port
 .portail-dragging iframe, .portail-resizing iframe { pointer-events: none; }
 .portail-dragged { opacity: 0.45; }
 .portail-drop { position: fixed; display: none; z-index: 8999; pointer-events: none; box-sizing: border-box; border: 2px solid var(--portail-accent); background: color-mix(in srgb, var(--portail-accent) 22%, transparent); }
+/* A table's columns (columns.js): a value cut at either end, and the grip on a header's right edge. A header cell
+   holding a grip is positioned by the page (a sticky header already is). */
+.portail-cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.portail-cut > span { direction: ltr; unicode-bidi: embed; }
+.portail-grip { position: absolute; top: 0; right: 0; bottom: 0; width: 6px; cursor: col-resize; touch-action: none; border-right: 2px solid var(--portail-line); }
+.portail-grip:hover, .portail-grip:active { border-right-color: var(--portail-accent); }

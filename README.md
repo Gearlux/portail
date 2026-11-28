@@ -9,6 +9,8 @@ is managed from the command line. portail holds everything that does not depend 
 - **the page's shell**: `/api/meta`, the ⏻ and ↻ buttons, and every open page told when its server goes;
 - **jobs**: background work with its progress and a cooperative stop
   ([docs/jobs.md](https://github.com/Gearlux/portail/blob/main/docs/jobs.md));
+- **a table's columns**: resized by their headers, a long value cut at either end
+  ([docs/columns.md](https://github.com/Gearlux/portail/blob/main/docs/columns.md));
 - **the panes' layout**: every pane of a page in one layout of rows and columns, dragged to the left, right, top or
   bottom of another ([docs/layout.md](https://github.com/Gearlux/portail/blob/main/docs/layout.md));
 - the MCP server base ([docs/mcp.md](https://github.com/Gearlux/portail/blob/main/docs/mcp.md)) and the filter
@@ -130,6 +132,9 @@ The page loads the shell with relative addresses and names where ⏻ and ↻ go:
 <script src="portail/shell.js"></script>
 <script>Portail.start({ buttons: "#top" });</script>
 ```
+
+`shell.css` also declares the page dark (`color-scheme: dark`) and draws every scrollbar from `--text` and `--bg`; a
+light page sets `color-scheme: light` in a style sheet linked after it.
 
 `Portail.beforeLeaving = async (what) => true` lets the page ask its own question before ⏻ / ↻ (return `false` to
 stay); `Portail.toast` is how a refusal is said. `create_shell(server)` is a Flask app holding only the shell.
