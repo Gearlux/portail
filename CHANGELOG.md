@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0a3] — 2026-11-28
+
 ### Added
 - **A table's columns** (`portail/columns.js`, `Portail.columns`): each column is dragged wider or narrower by the
   right edge of its header (a double-click gives it its own width back), and a value too long for its column is cut
