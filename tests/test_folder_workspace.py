@@ -19,7 +19,6 @@ from flask import Flask, jsonify
 
 from portail import AppSpec, serving
 from portail.web import mount_shell
-from tests.cli_output import said
 from tests.demo_cli import DemoWorkspace
 from tests.demo_folder_cli import FOLDER_PORT, FOLDER_SPEC, FolderWorkspace, app, lifecycle
 from tests.fleet import Fleet, serves
@@ -76,7 +75,7 @@ class TestAWorkspaceThatIsAFolder:
         serves(monkeypatch)
         with pytest.raises(SystemExit):
             run([str(tmp_path / "nope")], monkeypatch)
-        out = said(capsys)
+        out = capsys.readouterr().out
         assert "workspace folder" in out and "nope" in out and "does not exist" in out
         assert "Traceback" not in out
 

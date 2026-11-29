@@ -15,7 +15,6 @@ from liquifai import LiquifyApp
 from portail import AppSpec, serving
 from portail.cli import add_lifecycle_commands
 from portail.errors import PortInUseError, ServeError
-from tests.cli_output import flat, said, said_all
 from tests.conftest import run
 from tests.demo_cli import DEMO_PORT, DemoWorkspace, app, lifecycle
 from tests.fleet import meta, noting, serves
@@ -72,7 +71,7 @@ def test_a_missing_workspace_file_on_the_command_line_is_one_clean_error_line(
     with pytest.raises(SystemExit) as exit_info:
         run([str(tmp_path / "nope.yaml")], monkeypatch)
     assert exit_info.value.code == 1
-    out = said(capsys)
+    out = capsys.readouterr().out
     assert "Error:" in out and "nope.yaml" in out and "does not exist" in out
     assert "Traceback" not in out
 
@@ -89,7 +88,7 @@ def test_the_apps_own_refusal_of_a_file_is_one_clean_error_line(tmp_path: Path, 
     with pytest.raises(SystemExit) as exit_info:
         run([str(bad)], monkeypatch)
     assert exit_info.value.code == 1
-    out = said(capsys)
+    out = capsys.readouterr().out
     assert "Error:" in out and "bad.yaml" in out and "workspace" in out
 
 
@@ -111,7 +110,8 @@ def test_an_unknown_type_names_the_known_ones(monkeypatch: Any, capsys: Any) -> 
     serves(monkeypatch)
     with pytest.raises(SystemExit):
         run(["workspace", "nope"], monkeypatch)
-    assert "'nope' is not a type workspace (known: classification, detection)" in said_all(capsys)
+    out, err = capsys.readouterr()
+    assert "'nope' is not a type workspace (known: classification, detection)" in out + err
 
 
 def test_a_type_is_required(monkeypatch: Any) -> None:
@@ -130,7 +130,7 @@ def test_a_busy_port_is_one_clean_error_line(tmp_path: Path, monkeypatch: Any, c
         with pytest.raises(SystemExit) as exit_info:
             run([str(target)], monkeypatch)
         assert exit_info.value.code == 1
-        out = said(capsys)
+        out = capsys.readouterr().out
         assert "Error:" in out and f"port {port}" in out and "in use" in out and "Traceback" not in out
     finally:
         holder.close()
@@ -152,7 +152,7 @@ def test_stop_stops_the_server_and_nothing_else(monkeypatch: Any, capsys: Any) -
     monkeypatch.setattr(serving, "_alive", lambda pid: False)  # they die on the first signal
     monkeypatch.setattr(serving.os, "kill", lambda pid, sig: killed.append((pid, sig)))
     run(["stop"], monkeypatch)
-    assert f"demoapp (an empty workspace): stopped pid 111 (port {D})" in said(capsys)
+    assert f"demoapp (an empty workspace): stopped pid 111 (port {D})" in capsys.readouterr().out
     assert 8188 not in probed
     assert [pid for pid, _ in killed] == [111]
 
@@ -164,7 +164,7 @@ def test_stop_reads_the_port_from_a_workspace_file(tmp_path: Path, monkeypatch: 
     monkeypatch.setattr(serving, "pids_listening", noting(asked, []))
     run(["stop", str(target)], monkeypatch)
     assert set(asked) == {9999}, "only the workspace's own port"
-    assert "nothing listening on port 9999" in said(capsys)
+    assert "nothing listening on port 9999" in capsys.readouterr().out
 
 
 def test_restart_stops_and_serves_again(monkeypatch: Any) -> None:
@@ -178,9 +178,8 @@ def test_restart_stops_and_serves_again(monkeypatch: Any) -> None:
 def test_restart_refuses_an_unknown_target_with_the_known_names(capsys: Any, monkeypatch: Any) -> None:
     with pytest.raises(SystemExit):
         run(["restart", "nope"], monkeypatch)
-    assert "'nope' is neither a workspace file nor a type workspace (known: classification, detection)" in said_all(
-        capsys
-    )
+    out, err = capsys.readouterr()
+    assert "'nope' is neither a workspace file nor a type workspace (known: classification, detection)" in out + err
 
 
 def test_serving_remembers_the_workspace_and_bare_restart_reuses_it(
@@ -202,7 +201,7 @@ def test_bare_restart_reuses_the_last_type_workspace(monkeypatch: Any, capsys: A
     run(["workspace", "detection"], monkeypatch)
     run(["restart"], monkeypatch)
     assert served[-1].template == "detection"
-    assert "restarting the detection type workspace" in said(capsys)
+    assert "restarting the detection type workspace" in capsys.readouterr().out
 
 
 def test_bare_restart_without_history_serves_an_empty_workspace(monkeypatch: Any, capsys: Any) -> None:
@@ -211,7 +210,7 @@ def test_bare_restart_without_history_serves_an_empty_workspace(monkeypatch: Any
     run(["restart"], monkeypatch)
     (workspace,) = served
     assert workspace.path == "" and workspace.template == ""
-    assert "restarting an empty workspace (nothing was served before)" in said(capsys)
+    assert "restarting an empty workspace (nothing was served before)" in capsys.readouterr().out
 
 
 def test_a_remembered_file_that_vanished_is_one_clean_error(tmp_path: Path, monkeypatch: Any, capsys: Any) -> None:
@@ -223,7 +222,8 @@ def test_a_remembered_file_that_vanished_is_one_clean_error(tmp_path: Path, monk
     monkeypatch.setattr(serving, "pids_listening", lambda port: [])
     with pytest.raises(SystemExit):
         run(["restart"], monkeypatch)
-    assert "does not exist" in said_all(capsys)
+    out, err = capsys.readouterr()
+    assert "does not exist" in out + err
 
 
 def test_bare_stop_uses_the_last_workspaces_port(tmp_path: Path, monkeypatch: Any, capsys: Any) -> None:
@@ -235,7 +235,7 @@ def test_bare_stop_uses_the_last_workspaces_port(tmp_path: Path, monkeypatch: An
     monkeypatch.setattr(serving, "pids_listening", noting(asked, []))
     run(["stop"], monkeypatch)
     assert set(asked) == {9998}
-    assert "demoapp: nothing listening on port 9998" in said(capsys)
+    assert "demoapp: nothing listening on port 9998" in capsys.readouterr().out
 
 
 class TestAlreadyRunning:
@@ -253,17 +253,17 @@ class TestAlreadyRunning:
     def test_a_server_already_serving_answers_with_its_url(self, monkeypatch: Any, capsys: Any) -> None:
         self._server(monkeypatch, meta(path="/tmp/my.workspace.yaml")).serve()
         out = capsys.readouterr().out  # raw: the next line pins where the URL sits
-        assert "already running" in flat(out) and "/tmp/my.workspace.yaml" in out
+        assert "already running" in out and "/tmp/my.workspace.yaml" in out
         assert f"  http://127.0.0.1:{D}\n" in out, "the URL sits alone on its line so terminals linkify it"
         assert "'demoapp stop'" in out, "the report names the command that actually exists"
 
     def test_a_template_workspace_is_named_by_its_type(self, monkeypatch: Any, capsys: Any) -> None:
         self._server(monkeypatch, meta(template="classification")).serve()
-        assert "the classification type workspace" in said(capsys)
+        assert "the classification type workspace" in capsys.readouterr().out
 
     def test_an_empty_workspace_is_named_as_one(self, monkeypatch: Any, capsys: Any) -> None:
         self._server(monkeypatch, meta()).serve()
-        assert "an empty workspace" in said(capsys)
+        assert "an empty workspace" in capsys.readouterr().out
 
     def test_a_port_held_by_something_else_is_still_an_error(self, monkeypatch: Any) -> None:
         with pytest.raises(PortInUseError, match=rf"port {D} on 127.0.0.1 is in use \(pid 5 postgres\)"):
@@ -306,9 +306,8 @@ def test_list_ends_each_line_with_the_url_built_from_the_servers_own_host(monkey
 def test_list_with_nothing_running_says_how_to_start_one(monkeypatch: Any, capsys: Any) -> None:
     monkeypatch.setattr(serving, "running_servers", lambda spec: [])
     run(["list"], monkeypatch)
-    out = said(capsys)
-    assert out == (
-        "no demoapp is running — start one with `demoapp workspace classification` or `demoapp open <workspace.yaml>`"
+    assert capsys.readouterr().out == (
+        "no demoapp is running — start one with `demoapp workspace classification` or `demoapp open <workspace.yaml>`\n"
     )
 
 
@@ -333,14 +332,15 @@ class TestAnUnknownOptionIsRefused:
         with pytest.raises(SystemExit):
             run(["stop", "--al"], monkeypatch)
         assert stopped == [], "the running server is left alone"
-        out = said_all(capsys)
-        assert "unknown option 'al'" in out and "Did you mean 'all'?" in out
+        out, err = capsys.readouterr()
+        assert "unknown option 'al'" in out + err and "Did you mean 'all'?" in out + err
 
     def test_an_option_another_command_has_is_refused_too(self, monkeypatch: Any, capsys: Any) -> None:
         stopped = self._one_server(monkeypatch)
         with pytest.raises(SystemExit):
             run(["list", "--port", "8799"], monkeypatch)
-        assert "unknown option 'port'" in said_all(capsys)
+        out, err = capsys.readouterr()
+        assert "unknown option 'port'" in out + err
         assert stopped == []
 
     def test_a_declared_option_still_works(self, monkeypatch: Any) -> None:

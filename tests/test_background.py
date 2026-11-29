@@ -16,7 +16,6 @@ import pytest
 
 from portail import serving
 from portail.errors import ServeError
-from tests.cli_output import said
 from tests.demo_cli import DEMO_PORT, DEMO_SPEC, DemoWorkspace, app, lifecycle, open_type
 
 URL = f"http://127.0.0.1:{DEMO_PORT}"
@@ -127,7 +126,7 @@ class TestTheParentWaitsForAnAnswer:
     def test_it_returns_once_the_server_answers_and_names_the_pid(self, monkeypatch: Any, capsys: Any) -> None:
         Spawn(monkeypatch)
         lifecycle.serve(DemoWorkspace(), background=True)
-        out = said(capsys)
+        out = capsys.readouterr().out
         assert URL in out
         assert "background pid 4242" in out and "'demoapp stop' stops it" in out
         assert "demoapp.log" in out, "the child's stdout is discarded — say where the log went"
@@ -146,14 +145,14 @@ class TestTheParentWaitsForAnAnswer:
         Spawn(monkeypatch, Child(answers_after=99))
         monkeypatch.setattr(serving, "_BACKGROUND_WAIT_SECONDS", 0.0)
         lifecycle.serve(DemoWorkspace(), background=True)
-        out = said(capsys)
+        out = capsys.readouterr().out
         assert "still starting" in out and "pid 4242" in out
 
     def test_a_child_that_answers_on_a_later_probe_is_waited_for(self, monkeypatch: Any, capsys: Any) -> None:
         Spawn(monkeypatch, Child(answers_after=2))
         monkeypatch.setattr(serving.time, "sleep", lambda seconds: None)
         lifecycle.serve(DemoWorkspace(), background=True)
-        assert "background pid 4242" in said(capsys)
+        assert "background pid 4242" in capsys.readouterr().out
 
     def test_without_the_flag_this_process_still_serves(self, monkeypatch: Any) -> None:
         spawn = Spawn(monkeypatch)

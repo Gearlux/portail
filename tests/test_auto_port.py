@@ -18,7 +18,6 @@ import pytest
 
 from portail import serving
 from portail.errors import ServeError
-from tests.cli_output import said
 from tests.conftest import run
 from tests.demo_cli import DEMO_PORT, DemoWorkspace, lifecycle
 from tests.fleet import meta, serves
@@ -149,7 +148,9 @@ class TestAForeignHolder:
         monkeypatch.setattr("builtins.input", lambda *_: pytest.fail("--auto-port must not ask"))
         (served,) = _run([path, "--auto-port"], monkeypatch)
         assert served.port == D + 2, "the scan skips every busy port"
-        assert f"launching on port {D + 2} (port {D} stays with pid 2279 Code Helper (Plugin))" in said(capsys)
+        assert (
+            f"launching on port {D + 2} (port {D} stays with pid 2279 Code Helper (Plugin))" in capsys.readouterr().out
+        )
 
     def test_an_unknown_holder_is_named_as_another_program(self, tmp_path: Path, monkeypatch: Any, capsys: Any) -> None:
         """``lsof`` may name nobody (missing, or another user's process) — the line still reads."""
@@ -157,7 +158,7 @@ class TestAForeignHolder:
         _foreign(monkeypatch)
         monkeypatch.setattr(serving, "port_holder", lambda port: "")
         _run([path, "--auto-port"], monkeypatch)
-        assert f"launching on port {D + 1} (port {D} stays with another program)" in said(capsys)
+        assert f"launching on port {D + 1} (port {D} stays with another program)" in capsys.readouterr().out
 
 
 class TestANewTypeWorkspaceFindsItsOwnPort:
@@ -168,7 +169,9 @@ class TestANewTypeWorkspaceFindsItsOwnPort:
         _no_ask(monkeypatch)
         (served,) = _run(["workspace", "classification"], monkeypatch)
         assert served.port == D + 1
-        assert f"launching on port {D + 1} (port {D} stays with pid 2279 Code Helper (Plugin))" in said(capsys)
+        assert (
+            f"launching on port {D + 1} (port {D} stays with pid 2279 Code Helper (Plugin))" in capsys.readouterr().out
+        )
 
     def test_another_workspace_holds_the_port(self, tmp_path: Path, monkeypatch: Any) -> None:
         _busy(monkeypatch, meta(path=str(tmp_path / "other.workspace.yaml")))

@@ -21,7 +21,6 @@ import pytest
 
 from portail import serving
 from portail.errors import ServeError
-from tests.cli_output import said
 from tests.conftest import run
 from tests.demo_cli import DEMO_PORT, DemoWorkspace, lifecycle
 from tests.fleet import Fleet, Machine, noting, only_these_were_stopped, register
@@ -169,7 +168,7 @@ class TestBareStop:
         monkeypatch.setattr("builtins.input", lambda prompt="": "q")
         lifecycle.stop()
         assert fleet.stopped == []
-        assert "stopped nothing" in said(capsys)
+        assert "stopped nothing" in capsys.readouterr().out
 
     def test_the_all_flag_never_asks(self, state: Path, monkeypatch: Any) -> None:
         fleet = self._two(state, monkeypatch)
@@ -651,7 +650,7 @@ class TestAPortNumberNamesTheServerOnIt:
         fleet = Fleet(monkeypatch, {8790: {"template": "classification"}})
         lifecycle.stop("8790")
         assert fleet.ports == [8790]
-        assert "demoapp (the classification type workspace): stopped (port 8790)" in said(capsys)
+        assert "demoapp (the classification type workspace): stopped (port 8790)" in capsys.readouterr().out
 
     def test_stop_finds_a_server_the_registry_does_not_know(self, state: Path, monkeypatch: Any) -> None:
         fleet = Fleet(monkeypatch, {9001: {"path": "/w.yaml"}})  # never registered
@@ -719,7 +718,7 @@ class TestAPortNumberNamesTheServerOnIt:
         lifecycle.restart("8790")
         (workspace,) = served
         assert workspace.template == "classification" and workspace.port == 8790
-        assert "restarting the classification type workspace (port 8790)" in said(capsys)
+        assert "restarting the classification type workspace (port 8790)" in capsys.readouterr().out
 
     def test_restart_of_an_empty_workspace_by_its_port(self, state: Path, monkeypatch: Any, capsys: Any) -> None:
         fleet = Fleet(monkeypatch, {8790: {}})  # unregistered too
@@ -728,7 +727,7 @@ class TestAPortNumberNamesTheServerOnIt:
         lifecycle.restart("8790")
         (workspace,) = served
         assert workspace.path == "" and workspace.template == "" and workspace.port == 8790
-        assert "restarting an empty workspace (port 8790)" in said(capsys)
+        assert "restarting an empty workspace (port 8790)" in capsys.readouterr().out
 
     def test_restart_with_port_moves_the_server_there(self, state: Path, monkeypatch: Any) -> None:
         register(state, 8790, template="classification")

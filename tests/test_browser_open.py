@@ -22,7 +22,6 @@ import pytest
 from portail import serving
 from portail.cli import Continuation
 from portail.errors import ServeError
-from tests.cli_output import said
 from tests.conftest import run
 from tests.demo_cli import DEMO_PORT, DemoWorkspace, app, lifecycle
 from tests.fleet import meta
@@ -99,7 +98,7 @@ class TestTheOption:
         with pytest.raises(SystemExit) as exit_info:
             run(argv, monkeypatch)
         assert exit_info.value.code == 1
-        out = said(capsys)
+        out = capsys.readouterr().out
         # liquifai refuses a value outside the three at the command line when it validates choices; an older one
         # hands it on, and portail's own check refuses it — one line naming the option and the value either way.
         assert "--browser must be" in out and "got 'sometimes'" in out
@@ -208,7 +207,7 @@ class TestTheSameWorkspaceAlreadyRuns:
     ) -> None:
         _already_serving(monkeypatch, meta())
         run(["--browser", "always"], monkeypatch)
-        assert "demoapp is already running" in said(capsys)
+        assert "demoapp is already running" in capsys.readouterr().out
         assert browser_opens == [URL]
 
     def test_a_port_held_by_another_program_opens_nothing_even_with_always(
@@ -249,7 +248,7 @@ class TestABackgroundStart:
     ) -> None:
         spawn = Spawn(monkeypatch)
         lifecycle.serve(DemoWorkspace(), background=True, browser="new")
-        assert "background pid 4242" in said(capsys)
+        assert "background pid 4242" in capsys.readouterr().out
         assert browser_opens == [URL]
         assert spawn.argv[spawn.argv.index("--browser") + 1] == "never", "the child never opens one of its own"
 
