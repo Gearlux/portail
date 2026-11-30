@@ -65,3 +65,38 @@ parse("starred and unseen", flags={"starred": "fav", "unseen": "!seen"})
 negation="un")` writes both words of each key. With no flags declared (the default) every bare word is a name term.
 Keeping state beside the record rather than inside it is what stops the app's own state leaking into the data a record
 is written back as.
+
+## Slices
+
+A slice is a filter kept under a name, so a person picks a part of the data by its name — `val`, `cats`, `strong`
+— and every view of the list follows it. An app keeps its slices in its workspace file, `{name: filter text}`, in the
+order of their chips, and checks them with `checked_slices` before it keeps them:
+
+```python
+from portail.query import checked_slices
+
+checked_slices({"val": "split = val", "strong": "score > 0.8"})   # {"val": "split = val", "strong": "score > 0.8"}
+checked_slices({"broken": "class ="})   # QueryError: the slice 'broken': … no value …
+```
+
+A blank name, a name given twice and a filter that cannot be read are refused, naming the slice. The filters are read
+without the app's flags and aliases: those change what a word means, never whether a text can be read.
+
+The page shows them as a row of chips beside its filter, `portail/slices.js` (load it after `portail/shell.js`):
+
+```js
+const row = Portail.slices(document.getElementById("slices"), {
+  slices: () => workspace.slices,            // read each time the row is drawn
+  filter: () => appliedFilter,               // the filter the page has applied now
+  apply: (text) => applyFilter(text),        // the page's own way; "" clears it
+  save: (slices) => postJson("api/slices", { slices }),   // keep the whole map; a refusal throws its words
+});
+row.draw();   // again whenever the filter or the slices change
+```
+
+- A chip applies its slice, and is lit while the filter applied is its own, however it got there; a click on the lit
+  chip clears the filter.
+- `+ slice` keeps the filter applied under a name it asks for (greyed while no filter is applied).
+- A right-click renames a chip in its place; an empty name deletes it. A name another slice has is refused.
+- A save the app refuses is said in its words and changes no chip. `ask(question, suggested)` replaces the browser's
+  own question box, which a page may prefer to draw itself.

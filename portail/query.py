@@ -477,4 +477,44 @@ def _entry_term(key: str, op: str, value: str) -> Callable[[Dict[str, Any], Dict
     return term
 
 
-__all__ = ["NEGATED", "OPERATORS", "Filter", "QueryError", "entry_values", "flag_pairs", "numeric", "parse"]
+def checked_slices(value: Any) -> Dict[str, str]:  # whatever a page or a workspace file handed in
+    """SLICES — named filters, ``{name: filter text}`` — as an app keeps them in its workspace file, each name written
+    and each filter one this language reads; in the order given, which is the order of their chips. ``None`` is none.
+
+    A filter is read without the app's flags or aliases: they change what a word means, never whether the text can be
+    read, so one check serves every app.
+
+    Raises:
+        QueryError: naming the slice — a name that is blank or given twice, a filter that is no text or cannot be read.
+    """
+    if value is None:
+        return {}
+    if not isinstance(value, Mapping):
+        raise QueryError(f"the slices are a map from a name to its filter — got {value!r}")
+    slices: Dict[str, str] = {}
+    for name, text in value.items():
+        if not isinstance(name, str) or not name.strip():
+            raise QueryError(f"a slice is named — got {name!r}")
+        if not isinstance(text, str):
+            raise QueryError(f"the slice {name.strip()!r} is a filter written as text — got {text!r}")
+        if name.strip() in slices:
+            raise QueryError(f"a slice is named once — named twice: {name.strip()!r}")
+        try:
+            parse(text)
+        except QueryError as refused:
+            raise QueryError(f"the slice {name.strip()!r}: {refused}") from None
+        slices[name.strip()] = text.strip()
+    return slices
+
+
+__all__ = [
+    "NEGATED",
+    "OPERATORS",
+    "Filter",
+    "QueryError",
+    "checked_slices",
+    "entry_values",
+    "flag_pairs",
+    "numeric",
+    "parse",
+]

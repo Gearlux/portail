@@ -11,7 +11,7 @@
 * ``GET /api/events`` — the server-sent event stream every page listens to (``portail.web.pages``);
 * ``POST /api/leaving`` — ``{"why": "restart"}``, what ``<name> restart`` says before its stop;
 * ``GET /portail/<file>`` — the shell's own scripts and styles (``shell.js``, ``layout.js``, ``columns.js``,
-  ``payloads.js``, ``shell.css``, ``server-events.js``),
+  ``payloads.js``, ``slices.js``, ``shell.css``, ``server-events.js``),
   under a path no app's ``/static`` collides with;
 * ``GET /`` — a minimal page, only when the app routes nothing there yet (a bare app and the tests have a page).
 

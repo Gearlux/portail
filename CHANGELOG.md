@@ -11,6 +11,11 @@ All notable changes to this project are documented here. The format follows
   table (columns, or a matrix with named rows and columns), lines over one axis (a bar per bin for one line of bins)
   and named points, from their JSON form. The drawing follows `payload`, never the shapes of the arrays; the colours
   are the page's to give ([docs/payloads.md](https://github.com/Gearlux/portail/blob/main/docs/payloads.md)).
+- **Slices: a filter kept under a name** (`portail.query.checked_slices`, `portail/slices.js`, `Portail.slices`): an
+  app keeps `{name: filter}` in its workspace file and checks it with `checked_slices` (a blank or repeated name, or a
+  filter that cannot be read, is refused naming the slice); the page draws them as chips beside its filter — a chip
+  applies its slice and is lit while it is applied, `+ slice` keeps the filter applied under a name, a right-click
+  renames or deletes ([docs/query.md](https://github.com/Gearlux/portail/blob/main/docs/query.md#slices)).
 
 ## [0.1.0a3] — 2026-11-28
 

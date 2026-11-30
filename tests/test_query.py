@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import pytest
 
-from portail.query import NEGATED, Filter, QueryError, entry_values, flag_pairs, numeric, parse
+from portail.query import NEGATED, Filter, QueryError, checked_slices, entry_values, flag_pairs, numeric, parse
 
 
 @dataclass
@@ -395,3 +395,32 @@ class TestChainedComparisons:
     def test_a_broken_chain_says_what_is_wrong(self, query: str, match: str) -> None:
         with pytest.raises(QueryError, match=match):
             parse(query)
+
+
+class TestASliceIsANamedFilter:
+    """A slice is a name and a filter written in this language, kept by an app in its workspace file."""
+
+    def test_the_slices_are_kept_in_their_order_their_names_and_filters_trimmed(self) -> None:
+        assert checked_slices({" val ": " split = val ", "cats": "class = cat and score > 0.5"}) == {
+            "val": "split = val",
+            "cats": "class = cat and score > 0.5",
+        }
+        assert list(checked_slices({"b": "x", "a": "y"})) == ["b", "a"]
+        assert checked_slices(None) == {}
+
+    def test_a_filter_this_language_cannot_read_is_refused_naming_the_slice(self) -> None:
+        with pytest.raises(QueryError, match="the slice 'broken': .*no value"):
+            checked_slices({"fine": "class = 7", "broken": "class ="})
+
+    def test_a_slice_without_a_name_or_named_twice_or_holding_no_text_is_refused(self) -> None:
+        with pytest.raises(QueryError, match="a slice is named"):
+            checked_slices({" ": "class = 7"})
+        with pytest.raises(QueryError, match="named twice: 'val'"):
+            checked_slices({"val": "split = val", "val ": "split = train"})
+        with pytest.raises(QueryError, match="the slice 'val' is a filter written as text"):
+            checked_slices({"val": 7})
+        with pytest.raises(QueryError, match="map from a name to its filter"):
+            checked_slices(["split = val"])
+
+    def test_an_empty_filter_is_every_record(self) -> None:
+        assert checked_slices({"all": ""}) == {"all": ""}

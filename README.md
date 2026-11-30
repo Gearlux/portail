@@ -16,7 +16,8 @@ is managed from the command line. portail holds everything that does not depend 
 - **a payload drawn**: a table, lines over one axis or named points, drawn from their JSON form by the word they carry
   ([docs/payloads.md](https://github.com/Gearlux/portail/blob/main/docs/payloads.md));
 - the MCP server base ([docs/mcp.md](https://github.com/Gearlux/portail/blob/main/docs/mcp.md)) and the filter
-  language a records list is searched with ([docs/query.md](https://github.com/Gearlux/portail/blob/main/docs/query.md)).
+  language a records list is searched with, its filters kept under a name as slices
+  ([docs/query.md](https://github.com/Gearlux/portail/blob/main/docs/query.md)).
 
 What each lifecycle command does, in user terms:
 [docs/serving.md](https://github.com/Gearlux/portail/blob/main/docs/serving.md). Why it works this way:
@@ -171,7 +172,9 @@ each entry carries `host`, `port`, `label`, `identity`, `path`, `template`, `sta
   a `port` argument, a question to the user, or a kept "always" answer — and every failure answers in-band. See
   [docs/mcp.md](https://github.com/Gearlux/portail/blob/main/docs/mcp.md).
 - **Filter language**: `portail.query.parse(text, aliases=..., flags=...)` reads `class = 7`, `class has 3, 7`,
-  `snr 5..20`, `class != @pred`, a name search, and the app's own flag words (`flag_pairs("edited")`). See
+  `snr 5..20`, `class != @pred`, a name search, and the app's own flag words (`flag_pairs("edited")`). A filter
+  kept under a name is a slice: `checked_slices({name: filter})` checks them, and `portail/slices.js`
+  (`Portail.slices`) draws them as chips beside the page's filter. See
   [docs/query.md](https://github.com/Gearlux/portail/blob/main/docs/query.md).
 - **Protocols**: `portail.protocols` holds the structural `Canvas`, `Recording`, `Recordings` and `Opener` a domain
   package implements without importing the app.

@@ -16,8 +16,8 @@ Root `AGENTS.md` rules are not repeated here.
   (`host`, `port`, `path`, `template`, `title`, `state_dir()`, `info()`; optionally `options`, the app's own serving
   options, and `page`, the part of the address its browser tab opens on). portail imports nothing of any app.
 - **Module map:** `spec` · `errors` · `serving` · `cli` · `web` (the shell, `pages`) · `web/static/` (vanilla JS, no
-  build step: `shell.js`, `layout.js`, `columns.js`, `payloads.js`, `server-events.js`) · `layout` (the layout's shape rule) · `jobs` · `mcp` ·
-  `query` · `protocols`.
+  build step: `shell.js`, `layout.js`, `columns.js`, `payloads.js`, `slices.js`, `server-events.js`) · `layout` (the
+  layout's shape rule) · `jobs` · `mcp` · `query` · `protocols`.
 
 ## Rules
 
@@ -150,5 +150,12 @@ Usage: [`docs/jobs.md`](docs/jobs.md), [`docs/mcp.md`](docs/mcp.md), [`docs/quer
   and nothing imports `anthropic` / `pydantic_ai`. (`tests/test_llm_free.py`) arch §16.
 - **The filter language has no flags of its own:** an app declares its flag words (`flag_pairs`) mapped to state keys.
   (`tests/test_query.py`) arch §17.
+- **A slice is a filter kept under a name, and checked by ONE rule** (`query.checked_slices`, user choice 2026-11-30:
+  each app keeps `{name: filter}` in its workspace file): a blank or repeated name, or a filter `parse` cannot read
+  (read without the app's flags and aliases), is refused naming the slice; the order given is the chips' order.
+  `Portail.slices` (`slices.js`) draws them beside the page's filter and keeps nothing itself: the page hands it its
+  filter, its apply and its save. A chip is lit while the filter applied is its own; its handlers are SET on the
+  element, so a row made again answers each click once. (`tests/test_query.py::TestASliceIsANamedFilter`,
+  `tests/test_slices.py`)
 - **The protocols are structural** (`typing.Protocol`): a domain implements them without importing portail.
   (`tests/test_protocols.py`) arch §18.
