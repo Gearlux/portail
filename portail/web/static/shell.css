@@ -50,3 +50,15 @@ body.exited { display: block; height: auto; padding: 2em; background: var(--port
 .portail-cut > span { direction: ltr; unicode-bidi: embed; }
 .portail-grip { position: absolute; top: 0; right: 0; bottom: 0; width: 6px; cursor: col-resize; touch-action: none; border-right: 2px solid var(--portail-line); }
 .portail-grip:hover, .portail-grip:active { border-right-color: var(--portail-accent); }
+
+/* A payload drawn by payloads.js: a table, bars or lines over one axis, named points. */
+.portail-payload-table { border-collapse: collapse; font-size: 12px; }
+.portail-payload-table th, .portail-payload-table td { padding: 2px 6px; border-bottom: 1px solid var(--portail-line); text-align: right; }
+.portail-payload-table th.name, .portail-payload-table td.name { text-align: left; }
+.portail-payload-bars { display: flex; align-items: flex-end; gap: 1px; height: 120px; }
+.portail-payload-bars > span { flex: 1; min-height: 1px; background: var(--portail-accent); }
+.portail-payload-lines, .portail-payload-points { width: 100%; max-width: 480px; display: block; }
+.portail-payload-points circle { stroke: var(--portail-bg); stroke-width: 0.5; }
+.portail-payload-axis { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; opacity: 0.8; }
+.portail-payload-key { margin-right: 8px; white-space: nowrap; }
+.portail-payload-key .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 3px; }

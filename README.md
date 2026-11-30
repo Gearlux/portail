@@ -13,6 +13,8 @@ is managed from the command line. portail holds everything that does not depend 
   ([docs/columns.md](https://github.com/Gearlux/portail/blob/main/docs/columns.md));
 - **the panes' layout**: every pane of a page in one layout of rows and columns, dragged to the left, right, top or
   bottom of another ([docs/layout.md](https://github.com/Gearlux/portail/blob/main/docs/layout.md));
+- **a payload drawn**: a table, lines over one axis or named points, drawn from their JSON form by the word they carry
+  ([docs/payloads.md](https://github.com/Gearlux/portail/blob/main/docs/payloads.md));
 - the MCP server base ([docs/mcp.md](https://github.com/Gearlux/portail/blob/main/docs/mcp.md)) and the filter
   language a records list is searched with ([docs/query.md](https://github.com/Gearlux/portail/blob/main/docs/query.md)).
 

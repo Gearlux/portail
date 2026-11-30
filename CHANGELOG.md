@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **A payload drawn by the word it carries** (`portail/payloads.js`, `Portail.drawPayload(answer, {colour})`): a
+  table (columns, or a matrix with named rows and columns), lines over one axis (a bar per bin for one line of bins)
+  and named points, from their JSON form. The drawing follows `payload`, never the shapes of the arrays; the colours
+  are the page's to give ([docs/payloads.md](https://github.com/Gearlux/portail/blob/main/docs/payloads.md)).
+
 ## [0.1.0a3] — 2026-11-28
 
 ### Added

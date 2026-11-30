@@ -16,7 +16,7 @@ Root `AGENTS.md` rules are not repeated here.
   (`host`, `port`, `path`, `template`, `title`, `state_dir()`, `info()`; optionally `options`, the app's own serving
   options, and `page`, the part of the address its browser tab opens on). portail imports nothing of any app.
 - **Module map:** `spec` · `errors` · `serving` · `cli` · `web` (the shell, `pages`) · `web/static/` (vanilla JS, no
-  build step: `shell.js`, `layout.js`, `columns.js`, `server-events.js`) · `layout` (the layout's shape rule) · `jobs` · `mcp` ·
+  build step: `shell.js`, `layout.js`, `columns.js`, `payloads.js`, `server-events.js`) · `layout` (the layout's shape rule) · `jobs` · `mcp` ·
   `query` · `protocols`.
 
 ## Rules
@@ -122,6 +122,16 @@ Usage: [`docs/columns.md`](docs/columns.md).
 - **A grip's press and an ellipsis' click are taken in the capture phase**: neither is the header's click nor the
   row's; any other click is the page's own. `save(state)` is called once per drag let go, per reset and per cut
   moved — never for the first draw or a `refresh`. (`tests/test_columns.py`)
+
+## A payload drawn
+
+Usage: [`docs/payloads.md`](docs/payloads.md).
+
+- **A payload is drawn by the word it carries** (`Portail.drawPayload`): `payload` is `table`, `series` or
+  `scatter`, and the drawing never reads the shape of an array to decide what it is (a falling series is lines, four
+  points are points). A `null` is a gap, a left-out point or `–`; an `error` is drawn as its words. The colours are
+  the caller's to give (`colour(label, classes, value)`), else eight fixed hues then grey. The forms are
+  recordstream's `payload_json`; a change there is a change here. (`tests/test_payloads.py`)
 
 ## Jobs, the MCP server base, the filter language, the protocols
 
