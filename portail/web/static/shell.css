@@ -59,6 +59,14 @@ body.exited { display: block; height: auto; padding: 2em; background: var(--port
 .portail-slice-add { border-style: dashed; opacity: 0.8; }
 .portail-slice-add:disabled { opacity: 0.4; cursor: default; }
 
+/* A list's sort (sort.js): an entry per key, ↓ ↑ random beside it, the order applied lit. */
+.portail-sort { display: inline-flex; gap: 3px; align-items: center; }
+.portail-sort-word { opacity: 0.7; }
+.portail-sort-key:disabled { opacity: 0.5; }
+.portail-sort-order { font: inherit; padding: 0 6px; border-radius: 4px; cursor: pointer;
+  background: var(--portail-panel); color: var(--portail-text); border: 1px solid var(--portail-line); }
+.portail-sort-order.lit { border-color: var(--portail-accent); color: var(--portail-accent); }
+
 /* A payload drawn by payloads.js: a table, bars or lines over one axis, named points. */
 .portail-payload-table { border-collapse: collapse; font-size: 12px; }
 .portail-payload-table th, .portail-payload-table td { padding: 2px 6px; border-bottom: 1px solid var(--portail-line); text-align: right; }

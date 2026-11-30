@@ -100,3 +100,49 @@ row.draw();   // again whenever the filter or the slices change
 - A right-click renames a chip in its place; an empty name deletes it. A name another slice has is refused.
 - A save the app refuses is said in its words and changes no chip. `ask(question, suggested)` replaces the browser's
   own question box, which a page may prefer to draw itself.
+
+## The sort
+
+A list's sort is text, spelled the same in every app:
+
+| sort | the list |
+|---|---|
+| `""` | in its own order |
+| `-` | in its own order, the last first |
+| `score` | by `score`, the lowest first |
+| `-score` | by `score`, the highest first |
+| `?4821` | in a random order, the one the seed `4821` gives |
+
+A random order must stay the same while the page asks for the list page by page, and after a reload, so it carries a
+seed. The server orders by it with `random_seed` and `shuffled`:
+
+```python
+from portail.query import random_seed, shuffled
+
+seed = random_seed(sort)            # 4821 for "?4821", None for any other sort; "?soon" is a QueryError
+if seed is not None:
+    ids = shuffled(ids, seed)       # rows: shuffled(rows, seed, key=lambda row: row["id"])
+```
+
+Each item is placed by a hash of the seed and its id, never by its position. So the same seed gives the same order,
+and the items a filter keeps stay in the order they had among the others.
+
+The page shows the sort as one control, `portail/sort.js` (load it after `portail/shell.js`): an entry per key, and
+↓ ↑ random beside it.
+
+```js
+const control = Portail.sort(document.getElementById("sort"), {
+  keys: () => [{ key: "", label: "dataset order" }, { key: "score", label: "score" }],
+  sort: () => appliedSort,                   // the sort the page applies now
+  apply: (text) => applySort(text),          // the page's own way
+});
+control.draw();   // again whenever the keys or the sort change
+```
+
+- ↓ and ↑ sort by the key shown; the order applied is lit. Picking another key keeps the direction.
+- random applies a new seed, and greys the keys until ↓ or ↑ sorts by the key shown again. random again is another
+  order.
+- A sort by a key the keys do not hold yet gets an entry of its own, so the control never names another order than
+  the list's.
+- `Portail.sortOf(text)` reads a sort as `{key, order, seed}` (`order`: `up`, `down` or `random`) and
+  `Portail.sortText(sort)` writes it back, for a page that keeps the key and the direction apart.

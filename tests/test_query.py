@@ -10,7 +10,18 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import pytest
 
-from portail.query import NEGATED, Filter, QueryError, checked_slices, entry_values, flag_pairs, numeric, parse
+from portail.query import (
+    NEGATED,
+    Filter,
+    QueryError,
+    checked_slices,
+    entry_values,
+    flag_pairs,
+    numeric,
+    parse,
+    random_seed,
+    shuffled,
+)
 
 
 @dataclass
@@ -424,3 +435,41 @@ class TestASliceIsANamedFilter:
 
     def test_an_empty_filter_is_every_record(self) -> None:
         assert checked_slices({"all": ""}) == {"all": ""}
+
+
+class TestARandomSort:
+    """A random sort is ``?<seed>``: the seed gives the order, so a list asked page by page stays in it."""
+
+    IDS = [f"r{n}" for n in range(40)]
+
+    def test_the_seed_is_read_off_the_sort_and_any_other_sort_has_none(self) -> None:
+        assert random_seed("?4821") == 4821
+        assert random_seed(" ?7 ") == 7
+        assert random_seed("") is None
+        assert random_seed("-od.score") is None
+        assert random_seed("name") is None
+
+    def test_a_question_mark_without_a_whole_number_is_refused(self) -> None:
+        for sort in ("?", "?abc", "?-3", "?1.5"):
+            with pytest.raises(QueryError, match=r"a random sort is \?<seed>"):
+                random_seed(sort)
+
+    def test_the_same_seed_gives_the_same_order_and_another_seed_another(self) -> None:
+        once = shuffled(self.IDS, 4821)
+        assert shuffled(self.IDS, 4821) == once
+        assert sorted(once) == sorted(self.IDS)
+        assert once != self.IDS
+        assert shuffled(self.IDS, 4822) != once
+
+    def test_the_order_is_the_ids_own_never_their_places(self) -> None:
+        assert shuffled(list(reversed(self.IDS)), 4821) == shuffled(self.IDS, 4821)
+
+    def test_the_items_a_filter_keeps_stay_in_their_order_among_themselves(self) -> None:
+        kept = [rec_id for rec_id in self.IDS if int(rec_id[1:]) % 3 == 0]
+        everyone = shuffled(self.IDS, 4821)
+        assert shuffled(kept, 4821) == [rec_id for rec_id in everyone if rec_id in kept]
+
+    def test_an_item_is_placed_by_the_id_its_key_gives(self) -> None:
+        rows = [{"id": n, "name": f"r{n}"} for n in range(40)]
+        placed = [row["id"] for row in shuffled(rows, 9, key=lambda row: row["id"])]
+        assert placed == [int(rec_id) for rec_id in shuffled([str(n) for n in range(40)], 9)]

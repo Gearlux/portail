@@ -16,6 +16,10 @@ All notable changes to this project are documented here. The format follows
   filter that cannot be read, is refused naming the slice); the page draws them as chips beside its filter — a chip
   applies its slice and is lit while it is applied, `+ slice` keeps the filter applied under a name, a right-click
   renames or deletes ([docs/query.md](https://github.com/Gearlux/portail/blob/main/docs/query.md#slices)).
+- **A list's sort as one control, with a random order** (`portail/sort.js`, `Portail.sort`; `portail.query.random_seed`,
+  `shuffled`): an entry per key with ↓ ↑ random beside it. A sort is `[-]<key>`, or `?<seed>` for a random order:
+  each item placed by a hash of the seed and its id, so the pages and a reload keep the order, and a filter keeps the
+  order of what it keeps ([docs/query.md](https://github.com/Gearlux/portail/blob/main/docs/query.md#the-sort)).
 
 ## [0.1.0a3] — 2026-11-28
 

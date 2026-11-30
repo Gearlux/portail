@@ -35,10 +35,11 @@ caller works out and hands in ``state["name"]`` beside the flags' state, so a qu
 reads no record (:attr:`Filter.names_only`).
 """
 
+import hashlib
 import re
 import shlex
 from itertools import combinations
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 #: A state key written with this in front means "the key is false".
 NEGATED = "!"
@@ -507,9 +508,40 @@ def checked_slices(value: Any) -> Dict[str, str]:  # whatever a page or a worksp
     return slices
 
 
+#: A list sorted at RANDOM is written ``?<seed>``: no key, the order the seed gives (``Portail.sort``'s random).
+RANDOM_SORT = "?"
+
+
+def random_seed(sort: str) -> Optional[int]:
+    """The seed of a random sort (``?<seed>``), ``None`` for any other sort (``[-]<key>``, or none).
+
+    Raises:
+        QueryError: a ``?`` followed by anything but a whole number.
+    """
+    text = str(sort or "").strip()
+    if not text.startswith(RANDOM_SORT):
+        return None
+    seed = text[len(RANDOM_SORT) :]
+    if not (seed.isascii() and seed.isdigit()):
+        raise QueryError(f"a random sort is ?<seed>, a whole number — got {sort!r}")
+    return int(seed)
+
+
+def shuffled(items: Iterable[Any], seed: int, key: Callable[[Any], Any] = str) -> List[Any]:
+    """``items`` in the random order ``seed`` gives: each at the place a hash of the seed and its ``key`` (its id)
+    gives it — never its position. So a list asked again page by page is in the same order, and the items a filter
+    keeps stay in the order they had among the others."""
+
+    def place(item: Any) -> bytes:
+        return hashlib.sha256(f"{seed}:{key(item)}".encode()).digest()
+
+    return sorted(items, key=place)
+
+
 __all__ = [
     "NEGATED",
     "OPERATORS",
+    "RANDOM_SORT",
     "Filter",
     "QueryError",
     "checked_slices",
@@ -517,4 +549,6 @@ __all__ = [
     "flag_pairs",
     "numeric",
     "parse",
+    "random_seed",
+    "shuffled",
 ]
