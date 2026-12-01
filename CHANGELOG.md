@@ -14,7 +14,9 @@ All notable changes to this project are documented here. The format follows
 - **A payload drawn by the word it carries** (`portail/payloads.js`, `Portail.drawPayload(answer, {colour})`): a
   table (columns, or a matrix with named rows and columns), lines over one axis (a bar per bin for one line of bins)
   and named points, from their JSON form. The drawing follows `payload`, never the shapes of the arrays; the colours
-  are the page's to give ([docs/payloads.md](https://github.com/Gearlux/portail/blob/main/docs/payloads.md)).
+  are the page's to give. A series and a scatter are drawn with both axes: each named with its unit, ticked at round
+  values with a grid line through each, a large or small step counted in its SI prefix (`frequency (MHz)`,
+  `time (ms)`) ([docs/payloads.md](https://github.com/Gearlux/portail/blob/main/docs/payloads.md#the-axes)).
 - **Slices: a filter kept under a name** (`portail.query.checked_slices`, `portail/slices.js`, `Portail.slices`): an
   app keeps `{name: filter}` in its workspace file and checks it with `checked_slices` (a blank or repeated name, or a
   filter that cannot be read, is refused naming the slice); the page draws them as chips beside its filter — a chip

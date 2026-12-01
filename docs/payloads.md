@@ -23,7 +23,7 @@ series whose numbers fall is still drawn as lines, and four points on a line are
 |---|---|---|
 | `table` | `{columns: [{name, values}]}` | a column per name, a row per place |
 | `table` | `{matrix: {rows: {title, labels}, columns: {title, labels}, values}}` | a grid with named rows and columns |
-| `series` | `{x: {label, unit, values, step}, lines: [{name, values}]}` | a line per entry of `lines`; with a `step` and one line, a bar per bin |
+| `series` | `{x: {label, unit, values, step}, y: {label, unit}, lines: [{name, values}]}` | a line per entry of `lines`; with a `step` and one line, a bar per bin |
 | `scatter` | `{x: {…}, y: {…}, ids: [...], value: {label, values}}` | a point per id, coloured by `value`, named by its id on hover |
 
 A `null` in a list is a value nobody has: a gap in a line, a point left out, `–` in a cell. An answer that carries
@@ -34,7 +34,26 @@ A `null` in a list is a value nobody has: a gap in a line, a point left out, `�
  "lines": [{"name": "boxes", "values": [2, 8, 4]}]}
 ```
 
-draws three bars, 25 %, 100 % and 50 % high, over an axis written `0 · width (px) · 30`.
+draws three bars, 25 %, 100 % and 50 % high, the x axis ticked `0 10 20 30` and named `width (px)` under them, the y
+axis ticked `0 2 4 6 8` at their left.
+
+## The axes
+
+A series and a scatter are drawn with both axes: the y axis' name and unit over the plot and its ticks at its left,
+the x axis' ticks and its name and unit under it, a light grid line through every tick, and the names of the lines
+(or of the classes of a scatter) in a row of their own. A tick is a round value — the step 1, 2 or 5 times a power of
+ten — about four along y and three along x, so the values still stand apart in a plot 180 px wide.
+
+A large or a small step is counted in its SI prefix, which goes on the unit:
+
+```json
+{"payload": "series", "x": {"label": "frequency", "unit": "Hz", "values": [1928750000, 1941237792.97]},
+ "y": {"label": "PSD", "unit": "dBm/Hz"}, "lines": [{"name": "PSD", "values": [-110.4, -60.2]}]}
+```
+
+is ticked `1930 1935 1940` along `frequency (MHz)` and `-110 -100 -90 -80 -70` under `PSD (dBm/Hz)`; a time axis of
+twenty milliseconds is ticked `5 10 15` along `time (ms)`. An axis with no unit, or a dB unit (a prefix on a
+logarithm means nothing), writes the prefix after each value instead: `0 20µ 40µ`.
 
 ## Colours
 

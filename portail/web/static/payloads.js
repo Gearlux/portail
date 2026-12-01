@@ -13,8 +13,15 @@
 //
 //   table   {columns: [{name, values}], matrix: null}                  a column per name, a row per place
 //           {columns: [], matrix: {rows: {title, labels}, columns: {title, labels}, values: [[…]]}}
-//   series  {x: {label, unit, values, step}, lines: [{name, values}]}  `step`: each x is the start of a bin
+//   series  {x: {label, unit, values, step}, y: {label, unit}, lines: [{name, values}]}
+//                                                                     `step`: each x is the start of a bin
 //   scatter {x: {label, unit, values}, y: {…}, ids: […], value: {label, values} | null}
+//
+// A series or a scatter is drawn as a chart with both axes: the y axis' name and unit over the plot and its ticks at
+// its left, the x axis' ticks and its name and unit under it, a grid line through every tick, and the names of the
+// lines or classes in a row of their own. A tick is a round value (a step of 1, 2 or 5 times a power of ten); a large
+// or small step is counted in its SI prefix, put on the unit (frequency (MHz): 1930, 1935) or, for an axis with no
+// unit or a dB unit, after each value (10µ).
 "use strict";
 
 (() => {
@@ -26,8 +33,47 @@
 
   const esc = (text) => Portail.escape(text);
   const shown = (v) => (v == null ? "–" : typeof v === "number" && !Number.isInteger(v) ? v.toPrecision(4) : String(v));
-  const named = (axis) => (axis.unit ? `${axis.label} (${axis.unit})` : axis.label || "");
   const finite = (v) => typeof v === "number" && Number.isFinite(v);
+
+  // Round values over [low, high]: about `count` of them, each step 1, 2 or 5 times a power of ten.
+  function roundValues(low, high, count = 4) {
+    const rough = (high - low) / count;
+    if (!(rough > 0) || !Number.isFinite(rough)) return { values: [], step: 1 };
+    const magnitude = 10 ** Math.floor(Math.log10(rough));
+    const residual = rough / magnitude;
+    const step = (residual < 1.5 ? 1 : residual < 3 ? 2 : residual < 7 ? 5 : 10) * magnitude;
+    const values = [];
+    for (let k = Math.ceil(low / step - 1e-9); k * step <= high + step * 1e-9; k += 1) values.push(k * step);
+    return { values, step };
+  }
+
+  // How an axis whose ticks are `step` apart writes them: the power of a thousand the step is counted in (none from a
+  // hundredth to a thousand), its prefix on the unit — or after each value for an axis with no unit or a dB unit —
+  // and as many decimals as the step needs. `name` is the axis' name with that unit.
+  const PREFIXES = { 12: "T", 9: "G", 6: "M", 3: "k", 0: "", "-3": "m", "-6": "µ", "-9": "n", "-12": "p" };
+  function counted(axis, step) {
+    const power = step >= 1e-2 && step < 1e3 ? 0 : Math.max(-12, Math.min(12, 3 * Math.floor(Math.log10(step) / 3)));
+    const prefix = PREFIXES[power];
+    const decimals = Math.max(0, -Math.floor(Math.log10(step / 10 ** power) + 1e-9));
+    const onUnit = !!axis.unit && !/^dB/.test(axis.unit);
+    const write = (v) => {
+      const text = (v / 10 ** power).toFixed(decimals);
+      if (Number(text) === 0) return (0).toFixed(decimals);  // never "-0"
+      return onUnit ? text : `${text}${prefix}`;
+    };
+    return { write, name: axis.unit ? `${axis.label} (${onUnit ? prefix : ""}${axis.unit})` : axis.label || "" };
+  }
+
+  // A side of a plot — `{axis, low, width, pad, size, count}`: the stretch of values it spans, drawn over `size` with
+  // `pad` left free at both ends, in about `count` ticks — as its ticks `[[text, %], …]` (each at its % of the side,
+  // from the left or the bottom) and its name. The x side takes about 3: its values stand side by side, and a plot
+  // drawn 180 px wide has room for no more.
+  function sideOf(side) {
+    const { values, step } = roundValues(side.low, side.low + side.width, side.count);
+    const { write, name } = counted(side.axis || {}, step);
+    const along = (v) => (100 * (side.pad + ((side.size - 2 * side.pad) * (v - side.low)) / side.width)) / side.size;
+    return { ticks: values.map((v) => [write(v), along(v)]), name };
+  }
 
   // [low, width] of the finite values, a width of 1 where they are all one value
   function span(values) {
@@ -57,8 +103,32 @@
     return `<table class="portail-payload-table">${head}${rows.join("")}</table>`;
   }
 
-  function axisRow(left, middle, right) {
-    return `<div class="portail-payload-axis"><span>${left}</span><span>${middle}</span><span>${right}</span></div>`;
+  // The grid lines through the ticks of a W x H plot: a level line per y tick, an upright one per x tick.
+  function grid(x, y) {
+    const level = y.ticks.map(([, at]) => (H * (100 - at)) / 100)
+      .map((h) => `<line class="portail-payload-grid h" x1="${PAD}" x2="${W - PAD}" y1="${h.toFixed(2)}" y2="${h.toFixed(2)}"></line>`);
+    const upright = x.ticks.map(([, at]) => (W * at) / 100)
+      .map((w) => `<line class="portail-payload-grid v" x1="${w.toFixed(2)}" x2="${w.toFixed(2)}" y1="${PAD}" y2="${H - PAD}"></line>`);
+    return level.join("") + upright.join("");
+  }
+
+  // A plot as a chart (user report 2026-12-01: "I want axis"): the y axis' name over it (none for an axis with no
+  // name), its ticks at its left, the x axis' ticks and name under it, then the legend.
+  function chart(x, y, plot, keys) {
+    const title = y.name ? `<div class="portail-payload-ytitle">${esc(y.name)}</div>` : "";
+    const wide = Math.max(1, ...y.ticks.map(([text]) => text.length));
+    const left = y.ticks.map(([text, at]) => `<span style="top:${(100 - at).toFixed(2)}%">${esc(text)}</span>`).join("");
+    const under = x.ticks.map(([text, at]) => `<span style="left:${at.toFixed(2)}%">${esc(text)}</span>`).join("");
+    return `<div class="portail-payload-chart">${title}`
+      + `<div class="portail-payload-yticks" style="width:calc(${wide}ch + 2px)">${left}</div>${plot}`
+      + `<div class="portail-payload-xticks">${under}</div><div class="portail-payload-xtitle">${esc(x.name)}</div>`
+      + `${legend(keys)}</div>`;
+  }
+
+  // The names of the lines or classes, a dot of each one's colour before it: "" for none.
+  function legend(keys) {
+    return keys.length ? `<div class="portail-payload-legend">${keys.map(([name, colour]) => (
+      `<span class="portail-payload-key"><span class="dot" style="background:${colour}"></span>${esc(name)}</span>`)).join("")}</div>` : "";
   }
 
   // One line of bins: a bar per bin, as tall as its value is of the highest.
@@ -68,8 +138,10 @@
     const xs = p.x.values;
     const cells = line.values.map((v, k) => `<span style="height:${(100 * (finite(v) ? v : 0)) / top}%" `
       + `title="${esc(`${shown(xs[k])}…${shown(xs[k] + p.x.step)}: ${shown(v)} ${line.name}`)}"></span>`).join("");
-    const end = xs.length ? shown(xs[xs.length - 1] + p.x.step) : "";
-    return `<div class="portail-payload-bars">${cells}</div>${axisRow(xs.length ? shown(xs[0]) : "", esc(named(p.x)), end)}`;
+    const first = xs.length ? xs[0] : 0;
+    const x = sideOf({ count: 3, axis: p.x, low: first, width: xs.length ? xs[xs.length - 1] + p.x.step - first : 1, pad: 0, size: 1 });
+    const y = sideOf({ axis: p.y, low: 0, width: top, pad: 0, size: 1 });
+    return chart(x, y, `<div class="portail-payload-bars">${cells}</div>`, []);
   }
 
   // Lines over one axis: a polyline per line, broken where a value is missing.
@@ -90,12 +162,10 @@
         ? `<circle cx="${run[0].split(",")[0]}" cy="${run[0].split(",")[1]}" r="2" fill="${stroke}"></circle>`
         : `<polyline points="${run.join(" ")}" fill="none" stroke="${stroke}" stroke-width="1.5"><title>${esc(line.name)}</title></polyline>`)).join("");
     }).join("");
-    const legend = p.lines.length > 1 ? names.map((n) => (
-      `<span class="portail-payload-key"><span class="dot" style="background:${colour("", names, n)}"></span>${esc(n)}</span>`)).join("") : "";
-    const ends = xs.filter(finite);
-    return `<svg class="portail-payload-lines" viewBox="0 0 ${W} ${H}" role="img">${paths}</svg>`
-      + axisRow(ends.length ? shown(Math.min(...ends)) : "", `${esc(named(p.x))}${legend ? ` ${legend}` : ""}`,
-        ends.length ? shown(Math.max(...ends)) : "");
+    const keys = p.lines.length > 1 ? names.map((n) => [n, colour("", names, n)]) : [];
+    const x = sideOf({ count: 3, axis: p.x, low: x0, width: xw, pad: PAD, size: W });
+    const y = sideOf({ axis: p.y, low: y0, width: yh, pad: PAD, size: H });
+    return chart(x, y, `<svg class="portail-payload-lines" viewBox="0 0 ${W} ${H}" role="img">${grid(x, y)}${paths}</svg>`, keys);
   }
 
   function scatter(p, colour) {
@@ -111,10 +181,10 @@
       return `<circle data-id="${esc(id)}" cx="${(PAD + ((W - 2 * PAD) * (x - x0)) / xw).toFixed(2)}" `
         + `cy="${(H - PAD - ((H - 2 * PAD) * (y - y0)) / yh).toFixed(2)}" r="3" fill="${fill(i)}"><title>${esc(what)}</title></circle>`;
     }).join("");
-    const legend = classes.map((c) => (
-      `<span class="portail-payload-key"><span class="dot" style="background:${colour(p.value.label, classes, c)}"></span>${esc(c)}</span>`)).join("");
-    return `<svg class="portail-payload-points" viewBox="0 0 ${W} ${H}" role="img">${points}</svg>`
-      + axisRow(`${esc(named(p.x))} →`, legend, `↑ ${esc(named(p.y))}`);
+    const keys = classes.map((c) => [c, colour(p.value.label, classes, c)]);
+    const x = sideOf({ count: 3, axis: p.x, low: x0, width: xw, pad: PAD, size: W });
+    const y = sideOf({ axis: p.y, low: y0, width: yh, pad: PAD, size: H });
+    return chart(x, y, `<svg class="portail-payload-points" viewBox="0 0 ${W} ${H}" role="img">${grid(x, y)}${points}</svg>`, keys);
   }
 
   Portail.drawPayload = (p, options = {}) => {

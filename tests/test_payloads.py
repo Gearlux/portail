@@ -61,6 +61,19 @@ POINTS = {
     "y": {"label": "height", "unit": "", "values": [1, 2, 3, 4]},
     "value": {"label": "class", "values": ["cat", "dog", "cat", "dog"]},
 }
+# A recording's spectrum as recordstream's payload_json writes it: what the lines measure under `y`.
+SPECTRUM = {
+    "payload": "series",
+    "x": {"label": "frequency", "unit": "Hz", "values": [1928750000, 1935000000, 1941237792.96875], "step": None},
+    "y": {"label": "PSD", "unit": "dBm/Hz"},
+    "lines": [{"name": "PSD", "values": [-110.4, -60.2, -95.0]}],
+}
+POWER = {
+    "payload": "series",
+    "x": {"label": "time", "unit": "s", "values": [0.00000976, 0.01, 0.01997872], "step": None},
+    "y": {"label": "power", "unit": "dBm"},
+    "lines": [{"name": "power", "values": [-80.0, -40.5, -60.0]}],
+}
 
 
 @pytest.fixture(scope="module")
@@ -114,11 +127,6 @@ class TestASeries:
             "[...document.querySelectorAll('#out .portail-payload-bars > span')]" ".map((s) => s.style.height)",
         )
         assert heights == ["25%", "100%", "50%"]
-        assert page.evaluate("document.querySelector('#out .portail-payload-axis').innerText.split('\\n')") == [
-            "0",
-            "width (px)",
-            "30",
-        ]
 
     def test_falling_values_are_lines_and_a_missing_value_breaks_its_line(self, page: Any) -> None:
         drawn = _drawn(
@@ -148,6 +156,104 @@ class TestAScatter:
             "{colour: (label, classes, value) => (value === 'dog' ? 'red' : 'blue')}",
         )
         assert mine == ["blue", "red", "blue"]
+
+
+#: What a drawing writes along its axes: the y axis' name over the plot, its tick values at its left (bottom up), the
+#: x axis' tick values under it (left to right) and its name under those.
+AXES = (
+    "(() => { const q = (s) => document.querySelector(`#out ${s}`);"
+    " const texts = (s) => [...document.querySelectorAll(`#out ${s}`)].map((e) => e.textContent);"
+    " return {title: q('.portail-payload-ytitle') ? q('.portail-payload-ytitle').textContent : null,"
+    " y: texts('.portail-payload-yticks span'), x: texts('.portail-payload-xticks span'),"
+    " xtitle: q('.portail-payload-xtitle').textContent}; })()"
+)
+IQ = {
+    "payload": "scatter",
+    "ids": ["a", "b", "c"],
+    "x": {"label": "I", "unit": "", "values": [-0.00001, 0.00002, 0.00004]},
+    "y": {"label": "Q", "unit": "", "values": [-0.00001, 0.0, 0.00001]},
+    "value": None,
+}
+
+
+class TestTheAxes:
+    """Both axes are drawn: tick values at round numbers along each, a grid line through each tick, and each axis
+    named with its unit — a large or small unit taking its SI prefix, so the ticks stay short (user report
+    2026-12-01: "I don't see any units in the psd and power plots ... I want axis")."""
+
+    def test_a_spectrum_has_ticks_along_both_axes_and_both_names_with_their_units(self, page: Any) -> None:
+        assert _drawn(page, SPECTRUM, AXES) == {
+            "title": "PSD (dBm/Hz)",
+            "y": ["-110", "-100", "-90", "-80", "-70"],
+            "x": ["1930", "1935", "1940"],
+            "xtitle": "frequency (MHz)",
+        }
+
+    def test_a_small_unit_takes_its_prefix(self, page: Any) -> None:
+        assert _drawn(page, POWER, AXES) == {
+            "title": "power (dBm)",
+            "y": ["-80", "-70", "-60", "-50"],
+            "x": ["5", "10", "15"],
+            "xtitle": "time (ms)",
+        }
+
+    def test_an_axis_without_a_unit_writes_the_prefix_on_each_value(self, page: Any) -> None:
+        drawn = _drawn(page, IQ, AXES)
+        assert (drawn["x"], drawn["y"], drawn["xtitle"]) == (
+            ["0", "20µ", "40µ"],
+            ["-10µ", "-5µ", "0", "5µ", "10µ"],
+            "I",
+        )
+
+    def test_an_axis_without_a_name_has_no_title_and_still_its_ticks(self, page: Any) -> None:
+        assert _drawn(page, LINES, AXES) == {
+            "title": None,
+            "y": ["0", "1", "2", "3", "4"],
+            "x": ["10", "20", "30", "40"],
+            "xtitle": "frequency (Hz)",
+        }
+
+    def test_bins_count_from_zero(self, page: Any) -> None:
+        drawn = _drawn(page, BINS, AXES)
+        assert (drawn["y"], drawn["x"], drawn["xtitle"]) == (
+            ["0", "2", "4", "6", "8"],
+            ["0", "10", "20", "30"],
+            "width (px)",
+        )
+
+    def test_points_have_ticks_along_both_axes(self, page: Any) -> None:
+        assert _drawn(page, POINTS, AXES) == {
+            "title": "height",
+            "y": ["1", "2", "3", "4"],
+            "x": ["1.0", "1.5", "2.0", "2.5", "3.0"],
+            "xtitle": "width",
+        }
+
+    def test_each_tick_value_stands_at_its_grid_line(self, page: Any) -> None:
+        """The values are written beside the plot and the grid lines drawn in it: each pair must meet."""
+        apart = _drawn(
+            page,
+            SPECTRUM,
+            "(() => { const mid = (r) => [(r.left + r.right) / 2, (r.top + r.bottom) / 2];"
+            " const all = (s) => [...document.querySelectorAll(`#out ${s}`)]"
+            ".map((e) => mid(e.getBoundingClientRect()));"
+            " const [ys, xs] = [all('.portail-payload-yticks span'), all('.portail-payload-xticks span')];"
+            " const [hs, vs] = [all('line.portail-payload-grid.h'), all('line.portail-payload-grid.v')];"
+            " return {y: ys.map((t, i) => Math.round(Math.abs(t[1] - hs[i][1]))),"
+            " x: xs.map((t, i) => Math.round(Math.abs(t[0] - vs[i][0])))}; })()",
+        )
+        assert len(apart["y"]) == 5 and len(apart["x"]) == 3
+        assert max(apart["y"] + apart["x"]) <= 1, apart
+
+    def test_the_values_stand_beside_the_plot_never_on_it(self, page: Any) -> None:
+        boxes = _drawn(
+            page,
+            SPECTRUM,
+            "(() => { const at = (s) => document.querySelector(`#out ${s}`).getBoundingClientRect();"
+            " const [ys, plot, xs] = [at('.portail-payload-yticks'), at('svg'), at('.portail-payload-xticks')];"
+            " return {left: ys.right <= plot.left, under: xs.top >= plot.bottom - 1}; })()",
+        )
+        assert boxes == {"left": True, "under": True}
 
 
 class TestWhatIsNoPayload:
