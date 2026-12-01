@@ -59,6 +59,28 @@ body.exited { display: block; height: auto; padding: 2em; background: var(--port
 .portail-slice-add { border-style: dashed; opacity: 0.8; }
 .portail-slice-add:disabled { opacity: 0.4; cursor: default; }
 
+/* Tags (tags.js): a thing's tags as chips with + tag, and the menu that writes the filter's tag terms. */
+.portail-tags { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.portail-tag { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; padding: 0 2px 0 8px; border-radius: 10px;
+  border: 1px solid var(--portail-accent); color: var(--portail-accent); background: var(--portail-panel); }
+.portail-tag-x { font: inherit; border: 0; background: none; color: inherit; cursor: pointer; padding: 0 4px; }
+.portail-tag-field { position: relative; display: inline-block; }
+.portail-tag-add { font: inherit; font-size: 11px; width: 9em; padding: 1px 8px; border-radius: 10px;
+  border: 1px dashed var(--portail-line); background: var(--portail-panel); color: var(--portail-text); }
+.portail-tag-offers { display: none; position: absolute; left: 0; top: 100%; z-index: 50; min-width: 12em; margin-top: 2px;
+  background: var(--portail-panel); border: 1px solid var(--portail-line); border-radius: 4px; }
+.portail-tag-offers.open { display: block; }
+.portail-tag-offer, .portail-tag-line { display: flex; gap: 6px; align-items: center; padding: 1px 6px; cursor: pointer; }
+.portail-tag-offer.lit { color: var(--portail-accent); }
+.portail-tag-count { margin-left: auto; opacity: 0.7; }
+.portail-tag-menu { position: absolute; z-index: 50; min-width: 12em; padding: 2px 0; font-size: 12px;
+  background: var(--portail-panel); color: var(--portail-text); border: 1px solid var(--portail-line); border-radius: 4px; }
+.portail-tag-line button { font: inherit; padding: 0 6px; border-radius: 4px; cursor: pointer;
+  background: var(--portail-panel); color: var(--portail-text); border: 1px solid var(--portail-line); }
+.portail-tag-line button.lit { border-color: var(--portail-accent); color: var(--portail-accent); }
+.portail-tag-word { flex: 1; }
+.portail-tag-none { padding: 2px 8px; opacity: 0.7; }
+
 /* A list's sort (sort.js): an entry per key, ↓ ↑ random beside it, the order applied lit. */
 .portail-sort { display: inline-flex; gap: 3px; align-items: center; }
 .portail-sort-word { opacity: 0.7; }

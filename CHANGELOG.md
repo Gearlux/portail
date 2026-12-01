@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Tags beside a list's records** (`portail/tags.js`): `Portail.tagRow` draws a thing's tags as chips with `+ tag`
+  (the tags in use offered while typing), `Portail.tagMenu` a `tags ▾` menu whose `+` and `−` write `tags has <word>`
+  and `tags != <word>` into the page's filter (`Portail.tagTerms`). Both keep nothing themselves
+  ([docs/query.md](https://github.com/Gearlux/portail/blob/main/docs/query.md#tags)).
 - **A payload drawn by the word it carries** (`portail/payloads.js`, `Portail.drawPayload(answer, {colour})`): a
   table (columns, or a matrix with named rows and columns), lines over one axis (a bar per bin for one line of bins)
   and named points, from their JSON form. The drawing follows `payload`, never the shapes of the arrays; the colours

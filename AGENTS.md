@@ -16,7 +16,7 @@ Root `AGENTS.md` rules are not repeated here.
   (`host`, `port`, `path`, `template`, `title`, `state_dir()`, `info()`; optionally `options`, the app's own serving
   options, and `page`, the part of the address its browser tab opens on). portail imports nothing of any app.
 - **Module map:** `spec` · `errors` · `serving` · `cli` · `web` (the shell, `pages`) · `web/static/` (vanilla JS, no
-  build step: `shell.js`, `layout.js`, `columns.js`, `payloads.js`, `slices.js`, `sort.js`, `server-events.js`) · `layout` (the
+  build step: `shell.js`, `layout.js`, `columns.js`, `payloads.js`, `slices.js`, `sort.js`, `tags.js`, `server-events.js`) · `layout` (the
   layout's shape rule) · `jobs` · `mcp` · `query` · `protocols`.
 
 ## Rules
@@ -166,5 +166,13 @@ Usage: [`docs/jobs.md`](docs/jobs.md), [`docs/mcp.md`](docs/mcp.md), [`docs/quer
   sort by a key not offered gets an entry of its own; `Portail.sortOf` / `sortText` read and write the spelling.
   random is a word: ⤨ and ⤮ were drawn too small to read at a list's font size. (`tests/test_query.py::TestARandomSort`,
   `tests/test_sort.py`)
+- **Tags are drawn by two pieces that keep nothing themselves** (`tags.js`, user picks 2026-12-01): `Portail.tagRow` (a
+  thing's tags as chips, × takes one away, `+ tag` offering the tags in use that the thing lacks, most used first;
+  Enter adds the offer chosen or the word typed; a refusal is toasted and the word stays in the field) and
+  `Portail.tagMenu` (`tags ▾`: a `− word +` line per tag with its count). The menu WRITES the filter, never a filter
+  state of its own: `Portail.tagTerms(filter, word, how, key)` is the one rule — `+` adds the word to the one
+  `<key> has a, b` term (ANY of them), `−` writes `<key> != word`, a lit sign takes the word out, a word is never in
+  both, every other term is kept in its place. A menu made again on the same button closes the one open.
+  (`tests/test_tags.py`)
 - **The protocols are structural** (`typing.Protocol`): a domain implements them without importing portail.
   (`tests/test_protocols.py`) arch §18.

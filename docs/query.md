@@ -146,3 +146,43 @@ control.draw();   // again whenever the keys or the sort change
   the list's.
 - `Portail.sortOf(text)` reads a sort as `{key, order, seed}` (`order`: `up`, `down` or `random`) and
   `Portail.sortText(sort)` writes it back, for a page that keeps the key and the direction apart.
+
+## Tags
+
+A tag is a word kept beside a record — `suspect`, `hard` — and the list reads a record's tags as an entry, `tags`, a
+list of words. The filter tests it like any multi-valued entry: `tags has suspect`, `tags has hard, suspect` (any of
+them), `tags != junk` (the record lacks it; a record without tags lacks every one).
+
+The page has two pieces for them, `portail/tags.js` (load it after `portail/shell.js`). A thing's tags, as a row of
+chips with `+ tag`:
+
+```js
+const row = Portail.tagRow(document.getElementById("record-tags"), {
+  tags: () => record.tags,                                  // read each time the row is drawn
+  offered: () => [{ tag: "hard", count: 12 }],              // the tags in use, offered while typing
+  add: (word) => postJson("api/tags", { ids: [record.id], add: [word] }),       // a refusal throws its words
+  remove: (word) => postJson("api/tags", { ids: [record.id], remove: [word] }),
+});
+row.draw();
+row.focus();   // the cursor in + tag: a page's own key for it
+```
+
+- × beside a chip takes the tag away; typing offers the tags in use that the thing lacks and that hold the text, the
+  most used first; ↓ ↑ choose an offer, Enter adds it or the word typed, and the field is ready for the next.
+- A refusal is said in its words and the word stays in the field.
+
+The filter's tags, as a menu that writes into the filter:
+
+```js
+const menu = Portail.tagMenu(document.getElementById("tags-button"), {
+  offered: () => [{ tag: "suspect", count: 37 }],   // read each time the menu opens
+  filter: () => appliedFilter,
+  apply: (text) => applyFilter(text),                // the page's own way
+});
+menu.draw();   // again whenever the filter changes: the button is lit while the filter holds a tag term
+```
+
+- A line per tag: `−` the tag, its count, `+`. `+` writes `tags has <word>` (a second `+` joins it: `tags has a, b`),
+  `−` writes `tags != <word>`; a lit sign takes the word out again. Every other term of the filter is kept.
+- `Portail.tagTerms(filter, word, how, key)` is that rule, for a page that writes a term without the menu; `key`
+  (default `tags`) names another entry of words, a dataset's tags say.
