@@ -40,9 +40,15 @@ for a server the registry says was started. Pins: `tests/test_stop_choice.py::Te
 found by command line — the user's other sessions lost their tools. And a hung `lsof` read as "nothing listens"
 reported a running server as stopped.
 **Decision.** `pids_listening` asks `ss` first and `lsof` as the fallback; neither answering is an error, never an
-empty port. `stop_port` sends SIGTERM to those pids, SIGKILL after five seconds. Nothing is ever found by `ps`.
+empty port. `stop_port` sends SIGTERM to those pids, SIGKILL after `_STOP_WAIT_SECONDS` (30 s). Nothing is ever
+found by `ps`.
 **Consequences.** A process that binds no port outlives every stop; its life is whoever started it. Pins:
 `tests/test_pids_listening.py`, `tests/test_stop_choice.py::TestAStopSignalsOnlyTheServersItStops`.
+
+**Update 2026-12-03: the wait before SIGKILL is 30 s, not 5 s.** Measured: on a machine with a load average of 28 on
+12 cores, an app's `restart <port>` SIGKILLed its server (exit -9) while that server was still keeping its unsaved work
+on the way out — the 5 s had passed. A server that exits sooner ends the wait at once (it is polled every 0.2 s), so
+only a server that ignores SIGTERM pays the longer wait. Pin: `tests/test_stop_choice.py::TestTheSignalsAStopSends`.
 
 ## 4. A new workspace finds its own port, a saved one does not
 

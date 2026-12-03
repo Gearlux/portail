@@ -73,8 +73,10 @@ _BACKGROUND_TAIL_LINES = 15
 #: one-second probe — a server busy importing or building — before it counts it gone and prunes its entry (seconds).
 _BUSY_PROBE_SECONDS = 10.0
 
-#: How long a stop waits for the listeners it signalled before it sends SIGKILL (seconds).
-_STOP_WAIT_SECONDS = 5.0
+#: How long a stop waits for the listeners it signalled before it sends SIGKILL (seconds). A server keeps what it holds
+#: unsaved as it leaves, and on a loaded machine that took longer than the 5 s this once was: the SIGKILL ended it
+#: mid-write. A server that exits sooner ends the wait sooner; only one that ignores SIGTERM waits it out.
+_STOP_WAIT_SECONDS = 30.0
 
 #: The environment words (``AppSpec.env``) a start hands to the child it starts.
 CONTINUE_FOLDER = "continue_folder"
@@ -648,7 +650,7 @@ def _alive(pid: int) -> bool:
 
 
 def stop_port(name: str, port: int) -> str:
-    """SIGTERM whatever listens on the port (SIGKILL after 5 s), one report line.
+    """SIGTERM whatever listens on the port (SIGKILL after `_STOP_WAIT_SECONDS`, 30 s), one report line.
 
     The pids LISTENING on the port are the only processes a stop ever signals: a process that binds no port (an MCP
     server talking to the app, say) is never among them — its life belongs to whoever started it.

@@ -509,14 +509,15 @@ class TestAStopSignalsOnlyTheServersItStops:
 
 
 class TestTheSignalsAStopSends:
-    """What ``stop_port`` sends the listeners it found: SIGTERM, a wait of up to five seconds, then SIGKILL for a
-    listener still alive — and a listener that exited between ``lsof`` and the signal is no error. The clock is a
-    stand-in, so the five seconds pass at once."""
+    """What ``stop_port`` sends the listeners it found: SIGTERM, a wait of up to ``_STOP_WAIT_SECONDS`` (30 s), then
+    SIGKILL for a listener still alive — and a listener that exited between ``lsof`` and the signal is no error. The
+    clock is a stand-in, so the wait passes at once."""
 
     @staticmethod
     def _clock(monkeypatch: Any) -> List[float]:
         waits: List[float] = []
-        clock = SimpleNamespace(monotonic=lambda: 6.0 if waits else 0.0, sleep=waits.append)
+        past = serving._STOP_WAIT_SECONDS + 1.0
+        clock = SimpleNamespace(monotonic=lambda: past if waits else 0.0, sleep=waits.append)
         monkeypatch.setattr(serving, "time", clock)
         return waits
 
@@ -530,6 +531,26 @@ class TestTheSignalsAStopSends:
         assert machine.signalled == [(81960, signal.SIGTERM), (81960, signal.SIGKILL)]
         assert waits == [0.2], "it waited before escalating"
         assert 81960 not in machine.alive
+        assert capsys.readouterr().out == "demoapp (/home/me/a.workspace.yaml): stopped pid 81960 (port 8196)\n"
+
+    def test_a_listener_still_keeping_its_work_after_five_seconds_is_not_killed(
+        self, state: Path, monkeypatch: Any, capsys: Any
+    ) -> None:
+        """Measured: on a loaded machine a server still keeping its unsaved work 5 s after SIGTERM was SIGKILLed
+        (exit -9). One that exits 6 s after the signal ends the wait then — no SIGKILL."""
+        register(state, 8196, path="/home/me/a.workspace.yaml")
+        machine = Machine(monkeypatch, {8196: {"path": "/home/me/a.workspace.yaml"}}, ignores_term=[81960])
+        now = [0.0]
+
+        def sleep(seconds: float) -> None:
+            now[0] += seconds
+            if now[0] >= 6.0:
+                machine.alive.discard(81960)  # done keeping its work: it exits
+
+        monkeypatch.setattr(serving, "time", SimpleNamespace(monotonic=lambda: now[0], sleep=sleep))
+        lifecycle.stop("8196")
+        assert machine.signalled == [(81960, signal.SIGTERM)], "it was waited for, never killed"
+        assert 6.0 <= now[0] < 6.5, "the wait ended as it exited"
         assert capsys.readouterr().out == "demoapp (/home/me/a.workspace.yaml): stopped pid 81960 (port 8196)\n"
 
     def test_a_listener_gone_before_the_signal_is_no_error(self, state: Path, monkeypatch: Any, capsys: Any) -> None:

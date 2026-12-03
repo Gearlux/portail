@@ -28,6 +28,9 @@ All notable changes to this project are documented here. The format follows
   order of what it keeps ([docs/query.md](https://github.com/Gearlux/portail/blob/main/docs/query.md#the-sort)).
 
 ### Fixed
+- **A stop no longer kills a server that is still keeping its unsaved work**: `stop` and `restart` wait up to 30 s
+  (was 5 s) for the server they signalled before SIGKILL. On a loaded machine a server took longer than 5 s to keep
+  what it held and was killed mid-write; a server that exits sooner still ends the wait at once.
 - **A server too busy to answer in a second is still found.** `list`, `stop` and `restart` left out a server that
   answered its status check late (a loaded machine) and forgot it from then on; a registered server whose port is
   still taken is now asked once more, for up to ten seconds, before it is counted gone.

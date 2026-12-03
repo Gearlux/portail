@@ -45,8 +45,9 @@ registry entry is dropped.
   a server moved by `--auto-port` included. A port names a server exactly as its workspace does; a file or type
   spelled like a number wins.
 - `<name> stop --all` stops every running server without asking — and with none answering says so and stops nothing.
-- A stop signals only the processes LISTENING on the ports of the servers it stops: SIGTERM, then SIGKILL after five
-  seconds. A process that binds no port (an MCP server of a client, say) is never touched.
+- A stop signals only the processes LISTENING on the ports of the servers it stops: SIGTERM, then SIGKILL after 30
+  seconds — a server that exits sooner ends the wait at once, so the wait is the time a slow server gets to keep its
+  unsaved work. A process that binds no port (an MCP server of a client, say) is never touched.
 - **A stop never ends something that is not the app.** When nothing the registry knows serves what was named, the stop
   asks the workspace's own port: a server of the app answering as that workspace is stopped; one serving something
   else is refused, naming both and the command that stops the one running; a listener that does not answer as the app
