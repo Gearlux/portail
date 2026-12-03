@@ -44,6 +44,9 @@ Usage: [`docs/serving.md`](docs/serving.md); reasons: [`docs/architecture.md`](d
   refused (`refuse_a_foreign_holder`, the one wording for `stop` and `restart <port>`), never SIGTERMed — with no
   identity to compare too. (`tests/test_stop_choice.py::TestAPortServingSomethingElseIsRefused`,
   `::TestAStopSignalsOnlyTheServersItStops`, `::TestRestartingAPortSomethingElseHolds`) arch §2.
+- **A registered server whose port is still taken is asked again before it is pruned** (`_BUSY_PROBE_SECONDS`): the
+  one-second probe alone dropped a busy server from discovery. Never prune a registered entry on one late answer.
+  (`tests/test_stop_choice.py::TestDiscovery`) arch §2, update 2026-12-03.
 - **Pids come from `ss`, else `lsof`, and only for the ports stopped** — never `ps`; a lookup no tool can make is an
   error, never "nothing listens". (`tests/test_pids_listening.py`, `tests/test_stop_choice.py::TestARealProcessThatBindsNoPortOutlivesTheStop`) arch §3.
 - **A port names a server exactly as its workspace does**; a file or type spelled like a number wins.

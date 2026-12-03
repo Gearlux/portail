@@ -27,6 +27,11 @@ All notable changes to this project are documented here. The format follows
   each item placed by a hash of the seed and its id, so the pages and a reload keep the order, and a filter keeps the
   order of what it keeps ([docs/query.md](https://github.com/Gearlux/portail/blob/main/docs/query.md#the-sort)).
 
+### Fixed
+- **A server too busy to answer in a second is still found.** `list`, `stop` and `restart` left out a server that
+  answered its status check late (a loaded machine) and forgot it from then on; a registered server whose port is
+  still taken is now asked once more, for up to ten seconds, before it is counted gone.
+
 ## [0.1.0a3] — 2026-11-28
 
 ### Added

@@ -88,6 +88,76 @@ class TestDiscovery:
         assert serving.running_servers(lifecycle.spec) == []
         assert not (state / "servers" / "9002.json").exists()
 
+    def test_a_registered_server_too_busy_to_answer_in_a_second_is_listed_and_kept(
+        self, state: Path, monkeypatch: Any
+    ) -> None:
+        """Measured before: an editor answering ``/api/meta`` 1.5 s late (a loaded machine) was left out of discovery
+        and its entry pruned — its app's ``stop <port>`` still stopped it, by the port, but never learnt it had
+        held unsaved work, and said nothing about where that work was kept."""
+        import http.server
+        import json
+        import threading
+        import time
+        import urllib.request
+
+        class Slow(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802 - the handler's own name
+                time.sleep(1.5)
+                body = json.dumps({"app": "demoapp", "workspace": {"path": "/busy.yaml"}}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args: Any) -> None:
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+        port = int(server.server_address[1])
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            register(state, port)
+            monkeypatch.setattr(serving, "_urlopen", urllib.request.urlopen)
+            listed = [server["port"] for server in serving.running_servers(lifecycle.spec)]
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
+        assert listed == [port]
+        assert (state / "servers" / f"{port}.json").is_file()
+
+    @pytest.mark.parametrize("second", [None, {"app": "otherapp"}], ids=["no answer", "another app"])
+    def test_a_registered_port_held_by_what_never_answers_as_the_app_is_pruned_after_the_second_ask(
+        self, state: Path, monkeypatch: Any, second: Optional[Dict[str, Any]]
+    ) -> None:
+        register(state, 9006)
+        asked: List[float] = []
+
+        def meta_at(host: str, port: int, timeout: float = 1.0) -> Optional[Dict[str, Any]]:
+            if port != 9006:  # the default port, probed too: nothing there
+                return None
+            asked.append(timeout)
+            return None if len(asked) == 1 else second
+
+        monkeypatch.setattr(serving, "meta_at", meta_at)
+        monkeypatch.setattr(serving, "port_in_use", lambda host, port: port == 9006)
+        assert serving.running_servers(lifecycle.spec) == []
+        assert asked == [1.0, serving._BUSY_PROBE_SECONDS], "the first ask, then the patient one"
+        assert not (state / "servers" / "9006.json").exists()
+
+    def test_a_registered_port_nothing_listens_on_is_asked_once(self, state: Path, monkeypatch: Any) -> None:
+        register(state, 9007)
+        asked: List[float] = []
+        monkeypatch.setattr(
+            serving, "meta_at", lambda host, port, timeout=1.0: asked.append(timeout)  # type: ignore[func-returns-value]
+        )
+        monkeypatch.setattr(serving, "port_in_use", lambda host, port: False)
+        assert serving.running_servers(lifecycle.spec) == []
+        assert asked == [1.0, 1.0], "the registered port and the default one, each asked once"
+        assert not (state / "servers" / "9007.json").exists()
+
     def test_an_unreadable_registry_entry_is_pruned(self, state: Path, monkeypatch: Any) -> None:
         (state / "servers").mkdir(parents=True)
         (state / "servers" / "9003.json").write_text("{not json")

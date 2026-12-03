@@ -25,6 +25,15 @@ of a port compares identities; a listener that does not answer as the app is ref
 **Consequences.** A server too wedged to answer its status check is refused like a foreign program, and is ended with
 `kill`. Do not bring back an identity-less SIGTERM to cover it. Pins: `tests/test_stop_choice.py`.
 
+**Update 2026-12-03 — a busy server is asked again before it is pruned.** Measured: an editor of an app on this seam,
+on a machine running a test suite on eight workers, answered `/api/meta` later than the one-second probe; discovery
+left it out and pruned its registry entry. That app's `stop <port>` still stopped it (the port's own fallback), but
+had asked the editors found BEFORE the stop what they held unsaved, so it never said where the work was kept. Now a
+REGISTERED port that is still taken (`port_in_use`) and gives no answer in a second is asked once more, for up to
+`_BUSY_PROBE_SECONDS` (10 s), and is pruned only when that ask too gets no answer as the app. A port nothing listens on
+is still pruned at once, and an unregistered candidate (the default port) is never asked twice: the wait is paid only
+for a server the registry says was started. Pins: `tests/test_stop_choice.py::TestDiscovery`.
+
 ## 3. A stop signals only the pids LISTENING on the ports it stops
 
 **Context.** Measured: a stop that believed it ended the last server swept every process of the app's MCP server
