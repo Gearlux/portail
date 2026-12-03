@@ -15,6 +15,8 @@ app's own command (`AppSpec.name`).
 - The command prints nothing alarming when the app already answers on the address: it says
   `<name> is already running — serving …`, the URL alone on its line (so a terminal makes it clickable), and how to
   stop or restart it.
+- **A workspace already served is opened where it is served**, on whatever port it took (an earlier `--auto-port`
+  included): `open` answers with that server's address and starts no second one. `--port N` serves on N all the same.
 - **A saved workspace keeps its port.** When ANOTHER workspace of the app answers there, the command asks
   `… launch <it> on port N? [Y/n]` (Enter = yes); without a terminal it refuses and names `--auto-port`. A port held by
   a program that is not the app is one `Error:` line naming it — `--auto-port` goes around it.

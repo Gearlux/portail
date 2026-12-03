@@ -153,6 +153,8 @@ class Lifecycle:
         else:
             serving.warn_about_work_left_behind(self.spec)
             target = self.open_empty()
+        if port in (0, "", None):
+            serving.join_the_server_of(self.spec, target)
         serving.apply_port(target, port)
         # What the app opens with nothing named may be a workspace on disk too (the folder the command is typed in).
         serving.remember(self.spec, f"file:{target.path}" if target.path else "empty")

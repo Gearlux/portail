@@ -28,6 +28,9 @@ All notable changes to this project are documented here. The format follows
   order of what it keeps ([docs/query.md](https://github.com/Gearlux/portail/blob/main/docs/query.md#the-sort)).
 
 ### Fixed
+- **`open` of a workspace already served on another port answers from that port** instead of starting a second
+  server: the already-running check probed only the port the workspace would take, so a workspace moved by
+  `--auto-port` was served twice.
 - **A stop no longer kills a server that is still keeping its unsaved work**: `stop` and `restart` wait up to 30 s
   (was 5 s) for the server they signalled before SIGKILL. On a loaded machine a server took longer than 5 s to keep
   what it held and was killed mid-write; a server that exits sooner still ends the wait at once.

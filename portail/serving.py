@@ -818,6 +818,22 @@ def apply_port(target: Union[Served, Address], port: Any) -> None:
     target.port = number
 
 
+def join_the_server_of(spec: AppSpec, target: Served) -> None:
+    """A workspace FILE already served is answered from where it is served: ``target`` takes that server's address.
+
+    The already-running check probes the address the workspace would take, its own port (measured: a folder served on
+    8191 after ``--auto-port`` was not seen by a second ``open``, which started a second server on 8192). Only the
+    address changes, so the serve that follows reports the running server as it reports one on its own port. Not for
+    an empty or a type workspace — opening one is asking for a new one — nor when ``--port`` named the port.
+    """
+    if not target.path:
+        return
+    identity = workspace_identity(target.path, "")
+    found = next((server for server in running_servers(spec) if server["identity"] == identity), None)
+    if found is not None:
+        target.host, target.port = found["host"], found["port"]
+
+
 def next_free_port(host: str, start: int) -> int:
     """The first port after ``start`` nothing listens on (within 100)."""
     for candidate in range(start + 1, start + 101):
