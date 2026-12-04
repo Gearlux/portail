@@ -133,7 +133,7 @@ def _call(
     async def go() -> Dict[str, Any]:
         kwargs: Dict[str, Any] = {"elicitation_callback": user} if user is not None else {}
         info = Implementation(name=client, version="0")
-        connect = Client(app.server, client_info=info, mode=mode, **kwargs)  # type: ignore[arg-type]
+        connect = Client(app.server, client_info=info, mode=mode, **kwargs)
         async with connect as connection:
             result = await connection.call_tool(name, args or {})
         assert not result.is_error, result.content

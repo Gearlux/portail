@@ -33,7 +33,7 @@ _MUST_SHIP = [
 
 def _pyproject() -> Dict[str, Any]:
     with (_REPO / "pyproject.toml").open("rb") as fh:
-        return cast(Dict[str, Any], tomllib.load(fh))
+        return tomllib.load(fh)
 
 
 def _project() -> Dict[str, Any]:

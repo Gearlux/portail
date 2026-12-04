@@ -153,7 +153,7 @@ class TestDiscovery:
         monkeypatch.setattr(
             serving,
             "meta_at",
-            lambda host, port, timeout=1.0: asked.append(timeout),  # type: ignore[func-returns-value]
+            lambda host, port, timeout=1.0: asked.append(timeout),
         )
         monkeypatch.setattr(serving, "port_in_use", lambda host, port: False)
         assert serving.running_servers(lifecycle.spec) == []
