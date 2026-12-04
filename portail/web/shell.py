@@ -12,6 +12,9 @@
   and ``{"path"}`` served in place of the workspace shown: the answer goes out FIRST, then ``<name> restart <path>
   --port <this port> --background`` is launched; a file another server shows answers that server's ``url`` instead;
   ``{"empty": true}`` serves a NEW empty workspace there (``<name> restart --empty --port <this port> --background``);
+* ``GET /api/open-elsewhere`` / ``POST /api/open-elsewhere`` — ``{"choice"}``: what a tab that goes to the server
+  showing the file asked for does with this server, the one it leaves — ``stop``, ``keep`` or ``ask`` — kept in the
+  app's state folder;
 * ``GET /api/events`` — the server-sent event stream every page listens to (``portail.web.pages``);
 * ``POST /api/leaving`` — ``{"why": "restart"}``, what ``<name> restart`` says before its stop;
 * ``GET /portail/<file>`` — the shell's own scripts and styles (``shell.js``, ``layout.js``, ``columns.js``,
@@ -29,7 +32,7 @@ from typing import Any, Callable, Dict, Optional
 from flask import Flask, Response, jsonify, request, send_from_directory
 
 from portail.errors import ServeError
-from portail.serving import Server, recent_workspaces
+from portail.serving import Server, keep_open_elsewhere_choice, open_elsewhere_choice, recent_workspaces
 from portail.web.pages import channel_of, mount_pages
 
 #: The shell's static files, shipped in the package.
@@ -113,6 +116,19 @@ def mount_shell(app: Flask, server: Server, *, index: Optional[bool] = None) -> 
                 server.open_serving(str(said["path"]))
 
         return _first_then(answer, then)
+
+    @app.get("/api/open-elsewhere")
+    def portail_open_elsewhere() -> Any:
+        return jsonify({"choice": open_elsewhere_choice(server.spec)})
+
+    @app.post("/api/open-elsewhere")
+    def portail_keep_open_elsewhere() -> Any:
+        choice = str((request.get_json(silent=True) or {}).get("choice") or "")
+        try:
+            keep_open_elsewhere_choice(server.spec, choice)
+        except ServeError as exc:
+            return _refused(exc)
+        return jsonify({"choice": choice})
 
     @app.get("/api/events")
     def portail_events() -> Any:

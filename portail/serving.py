@@ -65,6 +65,13 @@ RECENT_RECORD = "recent-workspaces.json"
 #: How many workspace files :data:`RECENT_RECORD` remembers.
 _RECENT_KEPT = 20
 
+#: Beside :data:`LAST_WORKSPACE`: the person's kept answer to "stop this server when you go to the server that shows
+#: the workspace?" (:func:`open_elsewhere_choice`) — one of :data:`OPEN_ELSEWHERE_CHOICES`.
+OPEN_ELSEWHERE_RECORD = "open-elsewhere.json"
+
+#: ``ask``: the page asks every time (nothing kept); ``stop`` / ``keep``: the page does that without asking.
+OPEN_ELSEWHERE_CHOICES = ("stop", "keep", "ask")
+
 #: How many never-saved workspaces :data:`UNSAVED_RECORD` remembers — enough to walk past a few untouched starts.
 _UNSAVED_KEPT = 20
 
@@ -432,6 +439,37 @@ def record_recent(spec: AppSpec, path: Union[str, Path]) -> None:
         (state / RECENT_RECORD).write_text(json.dumps(entries[:_RECENT_KEPT], indent=1) + "\n")
     except OSError as exc:  # state is a convenience — serving must never fail on it
         logger.debug(f"could not record the workspace as opened: {exc}")
+
+
+def open_elsewhere_choice(spec: AppSpec) -> str:
+    """What the page does with its own server when it goes to the server that shows the workspace asked for
+    (:data:`OPEN_ELSEWHERE_RECORD`): ``stop``, ``keep``, or ``ask`` — also when nothing is kept or the record cannot be
+    read."""
+    record = spec.state_dir() / OPEN_ELSEWHERE_RECORD
+    try:
+        loaded = json.loads(record.read_text()) if record.is_file() else {}
+    except (OSError, ValueError):
+        return "ask"
+    choice = loaded.get("choice") if isinstance(loaded, dict) else None
+    return choice if choice in OPEN_ELSEWHERE_CHOICES else "ask"
+
+
+def keep_open_elsewhere_choice(spec: AppSpec, choice: str) -> None:
+    """Keep ``choice`` in :data:`OPEN_ELSEWHERE_RECORD` (``ask``: ask again every time).
+
+    Raises:
+        ServeError: a word that is not one of :data:`OPEN_ELSEWHERE_CHOICES`, or a state folder that cannot be written.
+    """
+    if choice not in OPEN_ELSEWHERE_CHOICES:
+        words = f"{', '.join(OPEN_ELSEWHERE_CHOICES[:-1])} or {OPEN_ELSEWHERE_CHOICES[-1]}"
+        raise ServeError(f"the choice is {words} — got {choice!r}")
+    state = spec.state_dir()
+    try:
+        if not state.exists():
+            state.mkdir(parents=True)
+        (state / OPEN_ELSEWHERE_RECORD).write_text(json.dumps({"choice": choice}) + "\n")
+    except OSError as exc:
+        raise ServeError(f"could not keep the choice in {state / OPEN_ELSEWHERE_RECORD}: {exc}") from exc
 
 
 def _same_folder(one: Union[str, Path], other: Union[str, Path]) -> bool:
@@ -1322,8 +1360,9 @@ class Server:
         :meth:`open_serving`.
 
         ``path`` is the workspace's own, resolved (``~`` is the home folder). When another server of the app shows it
-        already, ``url`` is that server's address and nothing more is to do; otherwise ``pid`` and ``log`` are what
-        :meth:`restarting` answers.
+        already, ``url`` is that server's address and nothing is launched; ``can_stop`` says whether this server, which
+        the tab leaves, can end itself (the page then stops or keeps it as the person says,
+        :func:`open_elsewhere_choice`). Otherwise ``pid`` and ``log`` are what :meth:`restarting` answers.
 
         Raises:
             ServeError: no path, one that is not whole, nothing there, the workspace shown here already — or, as
@@ -1342,7 +1381,8 @@ class Server:
             raise ServeError(f"{target} is the workspace shown here")
         for server in running_servers(self.spec):
             if server.get("path") and _same_folder(server["path"], target):
-                return {"path": str(target), "url": f"http://{server['host']}:{server['port']}/"}
+                url = f"http://{server['host']}:{server['port']}/"
+                return {"path": str(target), "url": url, "can_stop": self._ends_on_sigterm}
         self._refuse_an_exit_it_does_not_own()
         return {"path": str(target), "pid": os.getpid(), "log": str(log_dir() / restart_log(self.spec))}
 
@@ -1461,15 +1501,19 @@ __all__ = [
     "BROWSER_CHOICES",
     "BrowserChoice",
     "LAST_WORKSPACE",
+    "OPEN_ELSEWHERE_CHOICES",
+    "OPEN_ELSEWHERE_RECORD",
     "Server",
     "UNSAVED_RECORD",
     "app_at",
     "continue_command",
     "get_json",
+    "keep_open_elsewhere_choice",
     "kept_until",
     "log_dir",
     "meta_at",
     "neutral_cwd",
+    "open_elsewhere_choice",
     "pids_listening",
     "port_in_use",
     "post_json",

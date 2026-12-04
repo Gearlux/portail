@@ -114,10 +114,17 @@ workspace — what a bare `<name>` serves — with `Portail.openEmpty()`:
 | `GET api/recent` | `{"recent": [{"path", "opened"}]}`, most recent first |
 | `POST api/open` `{"path"}` | `{"path", "pid", "log"}`, then launches `<name> restart <path> --port <its port> --background` |
 | `POST api/open` `{"empty": true}` | `{"pid", "log"}`, then launches `<name> restart --empty --port <its port> --background` |
+| `GET api/open-elsewhere` | `{"choice"}`: `stop`, `keep` or `ask` (nothing kept) |
+| `POST api/open-elsewhere` `{"choice"}` | keeps it in `open-elsewhere.json`; another word is refused |
 
 - The path is whole (`/…` or `~/…`) and names something that exists; anything else is refused with the reason.
-- A workspace another server of the app shows already is not served twice: the answer is `{"path", "url"}`, nothing
-  is launched and the tab goes to that server.
+- A workspace another server of the app shows already is not served twice: the answer is `{"path", "url",
+  "can_stop"}`, nothing is launched and the tab goes to that server.
+- That tab leaves its own server with no tab, so first it asks: **Stop this `<name>` (port N) when you go there?**
+  *Keep it running* goes and leaves it running, *Stop it and go* stops it as ⏻ does, Esc stays here. With
+  *Remember my choice* ticked, the answer is kept for the app in `open-elsewhere.json` and followed without asking;
+  the list then says it, with an *Ask me again* that forgets it. A server that runs inside another program
+  (`can_stop` false) is kept and nothing is asked.
 - The workspace shown here is refused, and so is a server that runs inside another program (as ⏻ and ↻ are).
 - The tab shows `<name> is opening <file>…` and reloads once the new server answers; if none does, it names the log.
 - `<name> restart --empty --port N` stops the server on N (the default port when none is named) and serves a new
@@ -130,6 +137,6 @@ f"file:{path}")`, which lists it too.
 ## Where things are
 
 - The registry and the remembered workspace: `~/.<name>/` (`servers/<port>.json`, `last-workspace`,
-  `recent-workspaces.json`, `unsaved-workspaces.json`), or the app's `AppSpec.state_folder`.
+  `recent-workspaces.json`, `unsaved-workspaces.json`, `open-elsewhere.json`), or the app's `AppSpec.state_folder`.
 - A background server's log: `$LOGGAIR_DIR/<name>.log`; the page's ↻: `$LOGGAIR_DIR/<name>-restart.log`, both named
   in full in what is printed.

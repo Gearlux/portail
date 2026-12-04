@@ -155,7 +155,9 @@ stay); `Portail.toast` is how a refusal is said. `create_shell(server)` is a Fla
 
 `Portail.mountRecent("#recent")` draws the workspaces the app served before (`GET api/recent`), most recent first,
 with a field for a file that is not listed; a click serves that workspace in place of the one shown
-(`Portail.open(path)`, `POST api/open`) and reloads the tab on its server. The page decides where and when the list
+(`Portail.open(path)`, `POST api/open`) and reloads the tab on its server. A workspace another server already shows
+takes the tab there, after asking whether to stop the server it leaves ("Remember my choice" keeps the answer,
+`api/open-elsewhere`). The page decides where and when the list
 is shown — a workspace with no file yet is the usual place. `Portail.openEmpty()` serves a new empty workspace — what
 a bare `<name>` serves — in place of the one shown (`POST api/open {"empty": true}`, `<name> restart --empty`).
 

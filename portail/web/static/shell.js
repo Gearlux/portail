@@ -244,17 +244,64 @@
 
   // Serve the workspace at `path` in place of the one shown (`api/open`): the server launches
   // `<name> restart <path> --port <its port> --background`, and this tab reloads once that server answers. A workspace
-  // another server shows already is not served twice: the tab goes to that server.
+  // another server shows already is not served twice: the tab goes to that server (`goElsewhere`).
   Portail.open = async (path) => {
     let said;
     try {
       if (!(await agreed("open another workspace"))) return;
       said = await Portail.postJson("api/open", { path });
     } catch (e) { Portail.toast(e.message.replace(/^\d+ /, ""), true); return; }
-    if (said.url) { location.href = said.url; return; }
+    if (said.url) { await goElsewhere(said); return; }
     Portail.leaving = true;
     await Portail.awaitRestart(said, `opening ${Portail.fileName(said.path)}`);
   };
+
+  // The tab goes to the server that shows the workspace asked for and leaves this server with no tab: it is stopped
+  // (⏻'s `api/exit`) or kept running as the person says — asked, unless a choice is kept (`api/open-elsewhere`); Esc
+  // stays here. A server that cannot end itself (`can_stop` false) is kept without asking.
+  async function goElsewhere(said) {
+    try {
+      let stop = false;
+      if (said.can_stop) {
+        const { choice } = await Portail.api("api/open-elsewhere");
+        const answer = choice === "ask" ? await askToStop(said) : { stop: choice === "stop", remember: false };
+        if (!answer) return;
+        stop = answer.stop;
+        if (answer.remember) await Portail.postJson("api/open-elsewhere", { choice: stop ? "stop" : "keep" });
+      }
+      if (stop) await Portail.postJson("api/exit", {});
+      Portail.leaving = true;  // this server's own `leaving`, which follows its exit, changes nothing more here
+    } catch (e) { Portail.toast(e.message.replace(/^\d+ /, ""), true); return; }
+    location.href = said.url;
+  }
+
+  // "Stop this server when you go there?" — `{stop, remember}` once a button is pressed, null on Esc.
+  function askToStop(said) {
+    const esc = Portail.escape;
+    const name = esc(Portail.name());
+    const port = location.port ? ` (port ${esc(location.port)})` : "";
+    const dialog = document.createElement("dialog");
+    dialog.className = "portail-elsewhere";
+    dialog.innerHTML = `<form method="dialog">
+      <h2>${esc(Portail.fileName(said.path))} is already open in another ${name}</h2>
+      <p class="portail-elsewhere-url">${esc(said.url)}</p>
+      <p>Stop this ${name}${port} when you go there?</p>
+      <label><input type="checkbox" class="portail-elsewhere-remember"> Remember my choice</label>
+      <div class="portail-elsewhere-buttons">
+        <button value="keep" class="portail-elsewhere-keep" autofocus>Keep it running</button>
+        <button value="stop" class="portail-elsewhere-stop">Stop it and go</button>
+      </div></form>`;
+    document.body.append(dialog);
+    return new Promise((resolve) => {
+      dialog.addEventListener("close", () => {
+        const chosen = dialog.returnValue;  // the button's value; "" when Esc closed it
+        const remember = dialog.querySelector(".portail-elsewhere-remember").checked;
+        dialog.remove();
+        resolve(chosen === "stop" || chosen === "keep" ? { stop: chosen === "stop", remember } : null);
+      });
+      dialog.showModal();
+    });
+  }
 
   // Serve a NEW empty workspace — what a bare `<name>` serves — in place of the one shown (`api/open {empty: true}`):
   // the server launches `<name> restart --empty --port <its port> --background`, and this tab reloads once that server
@@ -284,12 +331,16 @@
   };
 
   // The workspaces served before (`api/recent`), one button each, and a field for a file that is not listed. A click
-  // or the field's Open is `Portail.open`. The page decides where and when it is shown.
+  // or the field's Open is `Portail.open`. Under them, a kept choice for a workspace another server shows
+  // (`api/open-elsewhere`) with its "Ask me again". The page decides where and when it is shown.
   Portail.mountRecent = async (container, { title = "Recent workspaces" } = {}) => {
     const place = typeof container === "string" ? document.querySelector(container) : container;
     if (!place) return;
-    const { recent } = await Portail.api("api/recent");
+    const [{ recent }, { choice }] = await Promise.all([Portail.api("api/recent"), Portail.api("api/open-elsewhere")]);
     const esc = Portail.escape;
+    const kept = choice === "ask" ? "" : `<p class="portail-recent-elsewhere">A workspace open in another
+      ${esc(Portail.name())}: this one ${choice === "stop" ? "stops" : "keeps running"} when you go there ·
+      <button type="button" class="portail-recent-ask-again">Ask me again</button></p>`;
     const items = recent.map((entry, at) => `<li><button type="button" class="portail-recent-item" data-at="${at}">
       <span class="portail-recent-name">${esc(Portail.fileName(entry.path))}</span>
       <span class="portail-recent-path">${esc(entry.path)}</span>
@@ -298,7 +349,7 @@
       ${recent.length ? `<ul>${items}</ul>` : '<p class="portail-recent-none">No workspace was opened yet.</p>'}
       <form class="portail-recent-form"><input class="portail-recent-path-field" type="text" spellcheck="false"
         placeholder="/path/to/workspace file" aria-label="the path of a workspace file to open">
-        <button type="submit" class="portail-recent-open">Open</button></form></section>`;
+        <button type="submit" class="portail-recent-open">Open</button></form>${kept}</section>`;
     for (const button of place.querySelectorAll(".portail-recent-item")) {
       button.onclick = () => Portail.open(recent[Number(button.dataset.at)].path);
     }
@@ -306,6 +357,14 @@
       event.preventDefault();
       Portail.open(place.querySelector(".portail-recent-path-field").value);
     };
+    const again = place.querySelector(".portail-recent-ask-again");
+    if (again) {
+      again.onclick = async () => {
+        try { await Portail.postJson("api/open-elsewhere", { choice: "ask" }); }
+        catch (e) { Portail.toast(e.message.replace(/^\d+ /, ""), true); return; }
+        place.querySelector(".portail-recent-elsewhere").remove();
+      };
+    }
   };
 
   // ↻ and ⏻, in that order, at the end of the element the host page names.

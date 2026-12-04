@@ -9,15 +9,21 @@ A file another server of the app already shows answers that server's address ins
 A page may also ask for a NEW empty workspace (``POST /api/open {"empty": true}``, ``Portail.openEmpty``): the answer
 goes out first, then ``<name> restart --empty --port <its port> --background`` is launched — the restart stops the
 server on that port and serves what a bare ``<name>`` serves, never a never-saved workspace continued.
+
+The tab that goes to the server showing a file leaves its own server with no tab: the answer says whether that server
+can stop itself (``can_stop``), and the page asks — stop it, keep it running, or stay (Esc) — unless the person's
+choice is kept (``GET/POST /api/open-elsewhere``, ``<state>/open-elsewhere.json``: ``stop``, ``keep`` or ``ask``).
 """
 
 import http.client
 import json
 import os
 import sys
+import threading
 import urllib.request
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, Iterator, List, Tuple
 
 import pytest
 
@@ -28,6 +34,7 @@ from portail.web import create_shell
 from tests.browsers import chromium_page, served, serving_app
 from tests.demo_cli import DEMO_PORT, DEMO_SPEC, DemoWorkspace, lifecycle
 from tests.test_continue_unsaved import Servers, _capture_serve, _folder, _left_behind, _served_last
+from tests.test_exit import stopped  # noqa: F401 - the fixture
 from tests.test_restart_button import _meta, _until, real_server  # noqa: F401 - the fixture
 
 
@@ -182,7 +189,18 @@ class TestTheRoutes:
         running.append({"host": "127.0.0.1", "port": 8722, "path": one})
         response = create_shell(_server(monkeypatch)).test_client().post("/api/open", json={"path": one})
         response.close()
-        assert response.get_json() == {"path": one, "url": "http://127.0.0.1:8722/"}
+        assert response.get_json() == {"path": one, "url": "http://127.0.0.1:8722/", "can_stop": True}
+        assert launches == []
+
+    def test_a_server_that_does_not_own_its_stop_answers_the_address_and_that_it_cannot_stop(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, launches: List[Dict[str, Any]], running: List[Any]
+    ) -> None:
+        one = _file(tmp_path, "one.yaml")
+        running.append({"host": "127.0.0.1", "port": 8722, "path": one})
+        server = _server(monkeypatch, owns_its_stop=False)
+        response = create_shell(server).test_client().post("/api/open", json={"path": one})
+        response.close()
+        assert response.get_json() == {"path": one, "url": "http://127.0.0.1:8722/", "can_stop": False}
         assert launches == []
 
     def test_the_file_this_server_shows_is_refused(
@@ -430,3 +448,167 @@ class TestARealServerOpensAnotherWorkspace:
         ).read_text()
         after = _meta(port)
         assert after is not None and not after["workspace"]["path"] and not after["workspace"]["template"]
+
+
+# -- a workspace another server shows: the server the tab leaves, stopped or kept ----------------------------------
+
+OTHER = "http://127.0.0.1:8722/"
+
+
+class TestTheKeptChoice:
+    def test_none_kept_asks(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        client = create_shell(_server(monkeypatch)).test_client()
+        assert client.get("/api/open-elsewhere").get_json() == {"choice": "ask"}
+
+    @pytest.mark.parametrize("choice", ["stop", "keep", "ask"])
+    def test_a_choice_is_kept_in_the_state_folder(
+        self, monkeypatch: pytest.MonkeyPatch, state: Path, choice: str
+    ) -> None:
+        client = create_shell(_server(monkeypatch)).test_client()
+        assert client.post("/api/open-elsewhere", json={"choice": choice}).get_json() == {"choice": choice}
+        assert client.get("/api/open-elsewhere").get_json() == {"choice": choice}
+        assert json.loads((state / "open-elsewhere.json").read_text()) == {"choice": choice}
+
+    def test_another_word_is_refused_and_nothing_is_kept(self, monkeypatch: pytest.MonkeyPatch, state: Path) -> None:
+        response = (
+            create_shell(_server(monkeypatch)).test_client().post("/api/open-elsewhere", json={"choice": "maybe"})
+        )
+        assert response.status_code == 400
+        assert response.get_json() == {"error": "the choice is stop, keep or ask — got 'maybe'"}
+        assert not (state / "open-elsewhere.json").exists()
+
+    @pytest.mark.parametrize("kept", ["{not json", '["stop"]', '{"choice": "maybe"}'])
+    def test_a_record_that_cannot_be_read_asks(self, monkeypatch: pytest.MonkeyPatch, state: Path, kept: str) -> None:
+        state.mkdir(parents=True, exist_ok=True)
+        (state / "open-elsewhere.json").write_text(kept)
+        assert create_shell(_server(monkeypatch)).test_client().get("/api/open-elsewhere").get_json() == {
+            "choice": "ask"
+        }
+
+
+@contextmanager
+def _page_on_the_list(
+    tmp_path: Path, running: List[Dict[str, Any]], owns_its_stop: bool = True
+) -> Iterator[Tuple[Any, int]]:
+    """A page of a server with no file, its list holding ``one.yaml`` — which the server on 8722 shows — and that
+    server's page answered by the test."""
+    one = _file(tmp_path, "one.yaml")
+    serving.remember(DEMO_SPEC, f"file:{one}")
+    running.append({"host": "127.0.0.1", "port": 8722, "path": one})
+    with serving_app(DemoWorkspace()) as (_app, socket_server, server):
+        server._ends_on_sigterm = owns_its_stop
+        with chromium_page(f"http://127.0.0.1:{socket_server.server_port}/") as page:
+            page.route(OTHER, lambda route: route.fulfill(body="<title>the other server</title>"))
+            page.wait_for_selector(".portail-recent-item")
+            yield page, socket_server.server_port
+
+
+class TestLeavingForTheServerThatShowsIt:
+    def test_the_question_names_the_workspace_the_other_server_and_this_one(
+        self, tmp_path: Path, running: List[Any], stopped: threading.Event  # noqa: F811 - the fixture imported above
+    ) -> None:
+        with _page_on_the_list(tmp_path, running) as (page, port):
+            page.click(".portail-recent-item")
+            page.wait_for_selector("dialog.portail-elsewhere[open]")
+            text = page.inner_text("dialog.portail-elsewhere")
+            assert "one is already open in another demoapp" in text
+            assert OTHER in text
+            assert f"Stop this demoapp (port {port}) when you go there?" in text
+            assert "Remember my choice" in text
+
+    def test_keep_goes_there_and_stops_nothing(
+        self,
+        tmp_path: Path,
+        running: List[Any],
+        stopped: threading.Event,  # noqa: F811 - the fixture imported above
+        state: Path,
+    ) -> None:
+        with _page_on_the_list(tmp_path, running) as (page, _port):
+            page.click(".portail-recent-item")
+            page.click(".portail-elsewhere-keep")
+            page.wait_for_url(OTHER)
+        assert not stopped.is_set()
+        assert not (state / "open-elsewhere.json").exists(), "nothing is kept unless asked"
+
+    def test_stop_stops_this_server_and_goes_there(
+        self, tmp_path: Path, running: List[Any], stopped: threading.Event  # noqa: F811 - the fixture imported above
+    ) -> None:
+        with _page_on_the_list(tmp_path, running) as (page, _port):
+            page.click(".portail-recent-item")
+            page.click(".portail-elsewhere-stop")
+            page.wait_for_url(OTHER)
+            assert stopped.wait(timeout=10)
+
+    def test_esc_stays_here_and_stops_nothing(
+        self, tmp_path: Path, running: List[Any], stopped: threading.Event  # noqa: F811 - the fixture imported above
+    ) -> None:
+        with _page_on_the_list(tmp_path, running) as (page, port):
+            page.click(".portail-recent-item")
+            page.wait_for_selector("dialog.portail-elsewhere[open]")
+            page.keyboard.press("Escape")
+            page.wait_for_selector("dialog.portail-elsewhere", state="detached")
+            assert page.url == f"http://127.0.0.1:{port}/"
+            assert page.query_selector(".portail-recent-item") is not None
+        assert not stopped.is_set()
+
+    @pytest.mark.parametrize(
+        ("button", "kept"), [(".portail-elsewhere-stop", "stop"), (".portail-elsewhere-keep", "keep")]
+    )
+    def test_remember_keeps_the_choice(
+        self,
+        tmp_path: Path,
+        running: List[Any],
+        stopped: threading.Event,  # noqa: F811 - the fixture imported above
+        state: Path,
+        button: str,
+        kept: str,
+    ) -> None:
+        with _page_on_the_list(tmp_path, running) as (page, _port):
+            page.click(".portail-recent-item")
+            page.check(".portail-elsewhere-remember")
+            page.click(button)
+            page.wait_for_url(OTHER)
+        assert json.loads((state / "open-elsewhere.json").read_text()) == {"choice": kept}
+
+    def test_a_kept_stop_goes_without_asking_and_stops_this_server(
+        self, tmp_path: Path, running: List[Any], stopped: threading.Event  # noqa: F811 - the fixture imported above
+    ) -> None:
+        serving.keep_open_elsewhere_choice(DEMO_SPEC, "stop")
+        with _page_on_the_list(tmp_path, running) as (page, _port):
+            page.click(".portail-recent-item")
+            page.wait_for_url(OTHER)  # no question: nothing is clicked after the item
+            assert stopped.wait(timeout=10)
+
+    def test_a_kept_keep_goes_without_asking_and_stops_nothing(
+        self, tmp_path: Path, running: List[Any], stopped: threading.Event  # noqa: F811 - the fixture imported above
+    ) -> None:
+        serving.keep_open_elsewhere_choice(DEMO_SPEC, "keep")
+        with _page_on_the_list(tmp_path, running) as (page, _port):
+            page.click(".portail-recent-item")
+            page.wait_for_url(OTHER)
+        assert not stopped.is_set()
+
+    def test_a_server_that_cannot_stop_itself_asks_nothing_and_goes_there(
+        self, tmp_path: Path, running: List[Any], stopped: threading.Event  # noqa: F811 - the fixture imported above
+    ) -> None:
+        serving.keep_open_elsewhere_choice(DEMO_SPEC, "stop")
+        with _page_on_the_list(tmp_path, running, owns_its_stop=False) as (page, _port):
+            page.click(".portail-recent-item")
+            page.wait_for_url(OTHER)
+        assert not stopped.is_set()
+
+    def test_nothing_kept_says_nothing_under_the_list(self, tmp_path: Path, running: List[Any]) -> None:
+        with _page_on_the_list(tmp_path, running) as (page, _port):
+            assert page.query_selector(".portail-recent-elsewhere") is None
+
+    @pytest.mark.parametrize(("kept", "said"), [("stop", "this one stops"), ("keep", "this one keeps running")])
+    def test_a_kept_choice_is_said_under_the_list_and_ask_me_again_forgets_it(
+        self, tmp_path: Path, running: List[Any], state: Path, kept: str, said: str
+    ) -> None:
+        serving.keep_open_elsewhere_choice(DEMO_SPEC, kept)
+        with _page_on_the_list(tmp_path, running) as (page, _port):
+            line = page.wait_for_selector(".portail-recent-elsewhere")
+            assert line.inner_text().startswith(f"A workspace open in another demoapp: {said} when you go there")
+            page.click(".portail-recent-ask-again")
+            page.wait_for_selector(".portail-recent-elsewhere", state="detached")
+        assert json.loads((state / "open-elsewhere.json").read_text()) == {"choice": "ask"}

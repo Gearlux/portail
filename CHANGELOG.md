@@ -19,6 +19,13 @@ All notable changes to this project are documented here. The format follows
   --port <its port> --background` and the tab reloads on the new server; a workspace another server shows already
   takes the tab to that server instead. The shell's minimal page shows the list for a workspace with no file
   ([docs/serving.md](https://github.com/Gearlux/portail/blob/main/docs/serving.md#the-workspaces-opened-before)).
+- **The server a tab leaves is stopped or kept as the person says**: when the workspace asked for is shown by another
+  server, the tab asks before it goes there — *Keep it running*, *Stop it and go* (as ⏻ stops it) or Esc to stay;
+  until now the server the tab left kept running with no tab. *Remember my choice* keeps the answer for the app in
+  `<state>/open-elsewhere.json` (`GET`/`POST /api/open-elsewhere`, `serving.open_elsewhere_choice`), and the list
+  says a kept choice with an *Ask me again*. The open's answer carries `can_stop`; a server that runs inside another
+  program is kept and nothing is asked
+  ([docs/serving.md](https://github.com/Gearlux/portail/blob/main/docs/serving.md#the-workspaces-opened-before)).
 - **A new empty workspace, opened from the page**: `Portail.openEmpty()` (`POST /api/open {"empty": true}`) serves
   what a bare `<name>` serves in place of the workspace shown, through `<name> restart --empty --port <its port>
   --background`; the tab reloads on the new server

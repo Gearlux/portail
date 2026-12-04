@@ -257,6 +257,14 @@ apart from the command line's (its checks, its options, its registry entry).
   --port <this port> --background` through the launcher ↻ uses (`_launch_restart`, §9).
 - A path that is not whole, names nothing, or is the workspace shown is refused. A workspace another server already
   shows answers that server's `url` and launches nothing, so one file is never served twice.
+- The tab that goes to that server leaves its own with no tab — measured: a person who started the app, opened a file
+  another server showed and pressed ⏻ there stopped THAT server, and the one they started kept running. So the answer
+  says whether this server can end itself (`can_stop`, `_ends_on_sigterm`), and the page asks: keep it running (the
+  default, as before), stop it (⏻'s `api/exit`) and go, or stay (Esc). "Remember my choice" keeps the answer per app
+  in `<state>/open-elsewhere.json` (`GET`/`POST /api/open-elsewhere`, `stop` | `keep` | `ask`): a kept choice is
+  followed without asking, and `Portail.mountRecent` says it under the list with an "Ask me again". It is kept on the
+  server, not in the browser: each port is an origin of its own, so a browser's storage on one is not seen on
+  another. A server that cannot end itself is kept and nothing is asked.
 - `POST /api/open {"empty": true}` answers `Server.opening_empty()` FIRST, then launches `python -m <cli_module>
   restart --empty --port <this port> --background`: the restart stops the server on that port and serves
   `open_empty()` there — a NEW empty workspace, what a bare `<name>` serves. A never-saved workspace it stops keeps its
@@ -274,13 +282,14 @@ process).
 ```text
 POST /api/open {"path": "/work/other.yaml"}
   -> python -m demoapp.cli restart /work/other.yaml --port 8710 --background
-POST /api/open {"path": "/work/shown-on-8712.yaml"}  -> that server's url, nothing launched
+POST /api/open {"path": "/work/shown-on-8712.yaml"}  -> {"url": "http://127.0.0.1:8712/", "can_stop": true}
+  page: "Stop this demoapp (port 8710) when you go there?"  [Keep it running] [Stop it and go]  ☐ Remember my choice
 POST /api/open {"empty": true}
   -> python -m demoapp.cli restart --empty --port 8710 --background
 ```
 
-**What you may change.** How many files are kept, and where the page shows the list. Do not swap the served object
-inside the running process.
+**What you may change.** How many files are kept, where the page shows the list, and the question's words. Do not swap
+the served object inside the running process, and do not stop the server a tab leaves without the person's answer.
 
 ## 10. A restart continues a never-saved workspace — when the app says how
 
