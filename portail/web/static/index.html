@@ -11,18 +11,21 @@
     #top { display: flex; gap: 0.6em; align-items: center; padding: 0.5em 1em; border-bottom: 1px solid #3c3c3c; }
     #top h1 { font-size: 1.1em; margin: 0; flex: 1; }
     #workspace { padding: 1em; }
+    #recent:not(:empty) { margin-bottom: 1.5em; }
     #workspace pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   </style>
 </head>
 <body>
   <header id="top"><h1 id="title"></h1></header>
-  <main id="workspace"><pre id="info"></pre></main>
+  <main id="workspace"><div id="recent"></div><pre id="info"></pre></main>
   <script src="portail/shell.js"></script>
   <script>
     Portail.start({ buttons: "#top" }).then((meta) => {
       document.title = `${meta.app} — ${meta.title}`;
       document.getElementById("title").textContent = `${meta.app} — ${meta.title}`;
       document.getElementById("info").textContent = JSON.stringify(meta.workspace, null, 2);
+      // A workspace with no file yet: the ones opened before, to go on with one of them.
+      if (!meta.workspace.path) Portail.mountRecent("#recent");
     });
   </script>
 </body>

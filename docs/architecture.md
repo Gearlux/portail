@@ -124,6 +124,22 @@ signalled. The page asks only before losing a SAVED workspace's changes, replace
 (Chromium refuses to close a tab with history), and after ↻ polls `/api/meta` until its `pid` changes.
 **Consequences.** Pins: `tests/test_exit.py`, `tests/test_restart_button.py` (each with a real child process).
 
+## 9a. Opening another workspace from the page is the restart command too
+
+**Context.** A person who starts an app with nothing named has to remember where their workspace files are and type
+one. A page that swapped the served object inside the running process would be a second way to open a workspace,
+apart from the command line's (its checks, its options, its registry entry).
+**Decision.** Every workspace FILE served is listed in `<state>/recent-workspaces.json` (`remember` → `record_recent`:
+path and time, twenty kept, a file once; `recent_workspaces` leaves out what is gone). `GET /api/recent` answers the
+list. `POST /api/open {path}` answers `Server.opening(path)` FIRST, then launches `python -m <cli_module> restart
+<path> --port <this port> --background` exactly as ↻ launches its own — one launcher (`_launch_restart`). A path that
+is not whole, names nothing, or is the workspace shown is refused; a workspace another server already shows answers
+that server's `url` and launches nothing, so one file is never served twice. `Portail.mountRecent` draws the list and
+keeps nothing; the page decides where it is shown.
+**Consequences.** A file that exists but is no workspace is found only by the launched command: the server stays, and
+the page names the restart's log after its wait. Pins: `tests/test_recent_workspaces.py` (one with a real child
+process).
+
 ## 10. A restart continues a never-saved workspace — when the app says how
 
 **Context.** Measured on an app with this lifecycle: a restart of a never-saved workspace came back EMPTY in a new

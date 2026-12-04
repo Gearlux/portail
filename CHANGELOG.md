@@ -12,6 +12,13 @@ All notable changes to this project are documented here. The format follows
   MCP SDK.
 
 ### Added
+- **The workspaces opened before, on the page**: every workspace file an app serves is kept in
+  `<state>/recent-workspaces.json` (`serving.recent_workspaces`), and `Portail.mountRecent(element)` draws them — a
+  name, the file and when it was opened — with a field for a file that is not listed. A click serves that workspace
+  in place of the one shown (`POST /api/open`, `Portail.open(path)`): the server launches `<name> restart <file>
+  --port <its port> --background` and the tab reloads on the new server; a workspace another server shows already
+  takes the tab to that server instead. The shell's minimal page shows the list for a workspace with no file
+  ([docs/serving.md](https://github.com/Gearlux/portail/blob/main/docs/serving.md#the-workspaces-opened-before)).
 - **`portail list`: every installed app's running servers** (`portail.cli.list_apps`, the `portail` command): an app
   names its `AppSpec` under the `portail.apps` entry points, and each is asked as its own `<name> list` asks — one
   line per server with the app's name in front, `not running` for an app with none

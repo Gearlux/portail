@@ -110,12 +110,12 @@
   // A restart from ↻ or from `<name> restart` (the server's `leaving` says `restart`): nothing of this page survives
   // it, so it says what is happening, asks api/meta until a server with ANOTHER process id than `said.pid` answers, and
   // reloads. `said.log` — where ↻'s restart writes what it prints — is named when no server comes back.
-  Portail.awaitRestart = async (said) => {
+  Portail.awaitRestart = async (said, doing = "restarting") => {
     const name = Portail.name();
     const waited = Portail.RESTART_WAIT_MS;
     document.title = `${name} — restarting`;
     document.body.className = "exited";
-    document.body.innerHTML = `<main id="restarting"><h1>${Portail.escape(name)} is restarting…</h1><p>This tab reloads once the new server answers.</p></main>`;
+    document.body.innerHTML = `<main id="restarting"><h1>${Portail.escape(name)} is ${Portail.escape(doing)}…</h1><p>This tab reloads once the new server answers.</p></main>`;
     const deadline = Date.now() + waited;
     while (Date.now() < deadline) {
       try {
@@ -240,6 +240,59 @@
       const name = Portail.name();
       said.textContent = `${name} is still not answering (asked at ${new Date().toLocaleTimeString()}) — '${name}' in a terminal starts it.`;
     }
+  };
+
+  // Serve the workspace at `path` in place of the one shown (`api/open`): the server launches
+  // `<name> restart <path> --port <its port> --background`, and this tab reloads once that server answers. A workspace
+  // another server shows already is not served twice: the tab goes to that server.
+  Portail.open = async (path) => {
+    let said;
+    try {
+      if (!(await agreed("open another workspace"))) return;
+      said = await Portail.postJson("api/open", { path });
+    } catch (e) { Portail.toast(e.message.replace(/^\d+ /, ""), true); return; }
+    if (said.url) { location.href = said.url; return; }
+    Portail.leaving = true;
+    await Portail.awaitRestart(said, `opening ${Portail.fileName(said.path)}`);
+  };
+
+  // A workspace's name in a list: its file without the folders and the extension.
+  Portail.fileName = (path) => String(path).split(/[\\/]/).filter(Boolean).pop().replace(/\.[^.]+$/, "");
+
+  // When a workspace was opened, short: `today 17:20`, `2 Dec`, `2 Dec 2025`.
+  Portail.whenOpened = (iso, now = new Date()) => {
+    const at = new Date(iso);
+    if (!iso || Number.isNaN(at.getTime())) return "";
+    if (at.toDateString() === now.toDateString()) {
+      return `today ${at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}`;
+    }
+    const day = at.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+    return at.getFullYear() === now.getFullYear() ? day : `${day} ${at.getFullYear()}`;
+  };
+
+  // The workspaces served before (`api/recent`), one button each, and a field for a file that is not listed. A click
+  // or the field's Open is `Portail.open`. The page decides where and when it is shown.
+  Portail.mountRecent = async (container, { title = "Recent workspaces" } = {}) => {
+    const place = typeof container === "string" ? document.querySelector(container) : container;
+    if (!place) return;
+    const { recent } = await Portail.api("api/recent");
+    const esc = Portail.escape;
+    const items = recent.map((entry, at) => `<li><button type="button" class="portail-recent-item" data-at="${at}">
+      <span class="portail-recent-name">${esc(Portail.fileName(entry.path))}</span>
+      <span class="portail-recent-path">${esc(entry.path)}</span>
+      <span class="portail-recent-when">${esc(Portail.whenOpened(entry.opened))}</span></button></li>`).join("");
+    place.innerHTML = `<section class="portail-recent"><h2>${esc(title)}</h2>
+      ${recent.length ? `<ul>${items}</ul>` : '<p class="portail-recent-none">No workspace was opened yet.</p>'}
+      <form class="portail-recent-form"><input class="portail-recent-path-field" type="text" spellcheck="false"
+        placeholder="/path/to/workspace file" aria-label="the path of a workspace file to open">
+        <button type="submit" class="portail-recent-open">Open</button></form></section>`;
+    for (const button of place.querySelectorAll(".portail-recent-item")) {
+      button.onclick = () => Portail.open(recent[Number(button.dataset.at)].path);
+    }
+    place.querySelector(".portail-recent-form").onsubmit = (event) => {
+      event.preventDefault();
+      Portail.open(place.querySelector(".portail-recent-path-field").value);
+    };
   };
 
   // ↻ and ⏻, in that order, at the end of the element the host page names.

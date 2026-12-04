@@ -18,9 +18,9 @@ Depends on liquifai, loggair, confluid, flask and pyyaml; the MCP SDK only behin
 | --- | --- |
 | `spec` | the seam: `AppSpec` (name, CLI module, default port, state folder, `"file"` or `"folder"` workspace, `Hooks`) and the `Served` protocol (`host`, `port`, `path`, `template`, `title`, `state_dir()`, `info()`; optionally `options`, `page`) |
 | `errors` | `PortailError` and the serving errors |
-| `serving` | discovery by identity, the registry, stop, the port conflict, `--background`, the browser, `Server` |
+| `serving` | discovery by identity, the registry, the workspaces opened before, stop, the port conflict, `--background`, the browser, `Server` |
 | `cli` | `Lifecycle`, `add_lifecycle_commands`, `server_line`, `list_apps`, `main` |
-| `web` | `shell` (`/api/meta`, ⏻, ↻, `mount_shell`), `pages` (every open page told when its server goes and what its app publishes) |
+| `web` | `shell` (`/api/meta`, ⏻, ↻, the workspaces opened before, `mount_shell`), `pages` (every open page told when its server goes and what its app publishes) |
 | `web/static/` | vanilla JS, no build step: `shell.js`, `server-events.js`, `layout.js`, `columns.js`, `payloads.js`, `slices.js`, `sort.js`, `tags.js` |
 | `layout` | `checked_layout`, the layout's shape rule on the server |
 | `jobs` | `Job`, `Jobs`: background work with its progress and a stop |
@@ -41,7 +41,8 @@ Each is a record of `docs/architecture.md`, by number.
   `portail list` finds an app by its entry point.
 - Starting one: §4 the port conflict · §5 `--background` waits for an answer · §6 the browser opens on an answer · §7
   `prepare` runs in the terminal · §11b folder workspaces and serving options · §12 strict options.
-- Leaving and coming back: §8 one way out, the pages told first · §9 ⏻ and ↻ · §10 a never-saved workspace continued.
+- Leaving and coming back: §8 one way out, the pages told first · §9 ⏻ and ↻ · §9a another workspace opened from the
+  page · §10 a never-saved workspace continued.
 - The shell: §11 relative addresses · §11a `/api/workspace` left to an app that answers it.
 - The MCP server base: §13 a client of the served page · §14 the user picks the server · §15 LLM-safe schemas · §16
   the `mcp` extra.
@@ -108,6 +109,11 @@ Usage: [`docs/serving.md`](docs/serving.md).
 - **⏻ is SIGTERM to itself, ↻ is `<name> restart <port> --background` launched** — each after its answer is sent, both
   refused unless `serve()` holds the handler (`_ends_on_sigterm`) (§9; `tests/test_exit.py`,
   `tests/test_restart_button.py`).
+- **Opening another workspace from the page is `<name> restart <path> --port <this port> --background` launched**
+  (`POST /api/open`), never a swap inside the running process; a workspace another server shows answers that
+  server's address and launches nothing. Every workspace FILE served is listed by `remember` in
+  `recent-workspaces.json`; `Portail.mountRecent` draws the list and keeps nothing (§9a;
+  `tests/test_recent_workspaces.py`).
 - **A never-saved workspace is continued only through `Hooks.continued`;** the record is written by the process that
   binds; an emptied head ends the walk; a saved workspace's port is never taken by a stopped one unless `--port` names
   it (§10; `tests/test_continue_unsaved.py`).

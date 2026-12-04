@@ -8,6 +8,9 @@
 * ``GET /api/workspace`` — ``served.info()``, read fresh by the page before it asks about unsaved changes;
 * ``POST /api/exit`` / ``POST /api/restart`` — the page's ⏻ and ↻: the answer goes out FIRST, then the server stops
   itself with the signal ``<name> stop`` sends, or launches ``<name> restart <port> --background``;
+* ``GET /api/recent`` / ``POST /api/open`` — the workspace files served before (``{"recent": [{path, opened}]}``),
+  and ``{"path"}`` served in place of the workspace shown: the answer goes out FIRST, then ``<name> restart <path>
+  --port <this port> --background`` is launched; a file another server shows answers that server's ``url`` instead;
 * ``GET /api/events`` — the server-sent event stream every page listens to (``portail.web.pages``);
 * ``POST /api/leaving`` — ``{"why": "restart"}``, what ``<name> restart`` says before its stop;
 * ``GET /portail/<file>`` — the shell's own scripts and styles (``shell.js``, ``layout.js``, ``columns.js``,
@@ -20,12 +23,12 @@ prefix keeps working.
 """
 
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Dict, Optional
 
 from flask import Flask, Response, jsonify, request, send_from_directory
 
 from portail.errors import ServeError
-from portail.serving import Server
+from portail.serving import Server, recent_workspaces
 from portail.web.pages import channel_of, mount_pages
 
 #: The shell's static files, shipped in the package.
@@ -86,6 +89,24 @@ def mount_shell(app: Flask, server: Server, *, index: Optional[bool] = None) -> 
     @app.post("/api/restart")
     def portail_restart() -> Any:
         return _first_then(server.restarting, server.restart_serving)
+
+    @app.get("/api/recent")
+    def portail_recent() -> Any:
+        return jsonify({"recent": recent_workspaces(server.spec)})
+
+    @app.post("/api/open")
+    def portail_open() -> Any:
+        said: Dict[str, Any] = {}
+
+        def answer() -> Dict[str, Any]:
+            said.update(server.opening(str((request.get_json(silent=True) or {}).get("path") or "")))
+            return said
+
+        def then() -> None:
+            if not said.get("url"):  # another server shows it already: the page goes there, nothing is launched
+                server.open_serving(str(said["path"]))
+
+        return _first_then(answer, then)
 
     @app.get("/api/events")
     def portail_events() -> Any:

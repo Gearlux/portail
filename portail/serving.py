@@ -2,7 +2,8 @@
 
 Everything here is parameterised by the app's :class:`~portail.spec.AppSpec`: its name is in every message and file
 name, its state folder holds the registry (``<state>/servers/<port>.json``), the last served workspace
-(``<state>/last-workspace``) and the never-saved workspaces served (``<state>/unsaved-workspaces.json``).
+(``<state>/last-workspace``), the workspace files served (``<state>/recent-workspaces.json``) and the never-saved
+workspaces served (``<state>/unsaved-workspaces.json``).
 
 A server is found by its IDENTITY, read from its LIVE ``/api/meta`` answer (``{"app": spec.name, "workspace": …}``),
 never from the registry copy alone; a stop signals only the pids LISTENING on the ports of the servers it stops
@@ -27,6 +28,7 @@ import urllib.error
 import urllib.request
 import webbrowser
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Literal, Optional, Tuple, Union, cast, get_args
 
@@ -55,6 +57,13 @@ LAST_WORKSPACE = "last-workspace"
 #: and port, written by the process that serves it (:func:`record_unsaved`). What lets ``restart`` continue a
 #: never-saved workspace in its own folder, and a stop or a fresh start say where its work is.
 UNSAVED_RECORD = "unsaved-workspaces.json"
+
+#: Beside :data:`LAST_WORKSPACE`: every workspace FILE served, most recent first — its path and when it was opened
+#: (:func:`record_recent`). What a page lists for the person to open again.
+RECENT_RECORD = "recent-workspaces.json"
+
+#: How many workspace files :data:`RECENT_RECORD` remembers.
+_RECENT_KEPT = 20
 
 #: How many never-saved workspaces :data:`UNSAVED_RECORD` remembers — enough to walk past a few untouched starts.
 _UNSAVED_KEPT = 20
@@ -357,6 +366,8 @@ def remember(spec: AppSpec, what: str) -> None:
         (state / LAST_WORKSPACE).write_text(what + "\n")
     except OSError as exc:  # state is a convenience — serving must never fail on it
         logger.debug(f"could not record the last workspace: {exc}")
+    if what.startswith("file:"):
+        record_recent(spec, what[len("file:") :])
 
 
 def remember_workspace(spec: AppSpec, served: Served) -> None:
@@ -389,6 +400,38 @@ def never_saved_spec(what: str) -> bool:
 def continues(spec: AppSpec) -> bool:
     """Whether a restart continues a never-saved workspace in its own folder — the app gave ``Hooks.continued``."""
     return spec.hooks.continued is not None
+
+
+def recent_workspaces(spec: AppSpec) -> List[Dict[str, str]]:
+    """:data:`RECENT_RECORD`, most recent first — ``[{path, opened}]`` (``opened``: an ISO time with its zone).
+
+    A workspace that is no longer on disk is left out; a record that cannot be read reads as empty.
+    """
+    record = spec.state_dir() / RECENT_RECORD
+    try:
+        loaded = json.loads(record.read_text()) if record.is_file() else []
+    except (OSError, ValueError):
+        return []
+    if not isinstance(loaded, list):
+        return []
+    return [
+        {"path": str(entry["path"]), "opened": str(entry.get("opened") or "")}
+        for entry in loaded
+        if isinstance(entry, dict) and entry.get("path") and Path(str(entry["path"])).exists()
+    ]
+
+
+def record_recent(spec: AppSpec, path: Union[str, Path]) -> None:
+    """Put the workspace at ``path`` at the head of :data:`RECENT_RECORD`, listed once. Never raises."""
+    try:
+        entries = [entry for entry in recent_workspaces(spec) if not _same_folder(entry["path"], path)]
+        entries.insert(0, {"path": str(path), "opened": datetime.now().astimezone().isoformat(timespec="seconds")})
+        state = spec.state_dir()
+        if not state.exists():
+            state.mkdir(parents=True)
+        (state / RECENT_RECORD).write_text(json.dumps(entries[:_RECENT_KEPT], indent=1) + "\n")
+    except OSError as exc:  # state is a convenience — serving must never fail on it
+        logger.debug(f"could not record the workspace as opened: {exc}")
 
 
 def _same_folder(one: Union[str, Path], other: Union[str, Path]) -> bool:
@@ -1272,12 +1315,51 @@ class Server:
         reaches it, from the neutral directory (:func:`neutral_cwd`). Refused like :meth:`stop_serving`.
         """
         self._refuse_an_exit_it_does_not_own()
+        self._launch_restart(str(self.served.port))
+
+    def opening(self, path: str) -> Dict[str, Union[int, str]]:
+        """What the page needs once it asked for the workspace at ``path`` in place of the one shown — asked BEFORE
+        :meth:`open_serving`.
+
+        ``path`` is the workspace's own, resolved (``~`` is the home folder). When another server of the app shows it
+        already, ``url`` is that server's address and nothing more is to do; otherwise ``pid`` and ``log`` are what
+        :meth:`restarting` answers.
+
+        Raises:
+            ServeError: no path, one that is not whole, nothing there, the workspace shown here already — or, as
+                :meth:`stop_serving`, a server that cannot end itself.
+        """
+        text = str(path or "").strip()
+        if not text:
+            raise ServeError("name the workspace to open")
+        target = Path(text).expanduser()
+        if not target.is_absolute():
+            raise ServeError(f"{text} is not a whole path — write it from the root folder (/…) or from home (~/…)")
+        if not target.exists():
+            raise ServeError(f"{target} does not exist")
+        target = target.resolve()
+        if self.served.path and _same_folder(self.served.path, target):
+            raise ServeError(f"{target} is the workspace shown here")
+        for server in running_servers(self.spec):
+            if server.get("path") and _same_folder(server["path"], target):
+                return {"path": str(target), "url": f"http://{server['host']}:{server['port']}/"}
+        self._refuse_an_exit_it_does_not_own()
+        return {"path": str(target), "pid": os.getpid(), "log": str(log_dir() / restart_log(self.spec))}
+
+    def open_serving(self, path: str) -> None:
+        """Serve the workspace at ``path`` in place of this one, the way ``<name> restart <path> --port <this port>
+        --background`` does — that very command, launched as :meth:`restart_serving` launches its own. Refused like
+        :meth:`stop_serving`."""
+        self._refuse_an_exit_it_does_not_own()
+        self._launch_restart(path, "--port", str(self.served.port))
+
+    def _launch_restart(self, *target: str) -> None:
         log = log_dir() / restart_log(self.spec)
         if not log.parent.is_dir():
             log.parent.mkdir(parents=True)
         with log.open("w", encoding="utf-8") as out:
             subprocess.Popen(
-                [sys.executable, "-m", self.spec.cli_module, "restart", str(self.served.port), "--background"],
+                [sys.executable, "-m", self.spec.cli_module, "restart", *target, "--background"],
                 stdin=subprocess.DEVNULL,
                 stdout=out,
                 stderr=subprocess.STDOUT,

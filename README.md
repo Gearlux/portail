@@ -153,6 +153,11 @@ light page sets `color-scheme: light` in a style sheet linked after it.
 `Portail.beforeLeaving = async (what) => true` lets the page ask its own question before ⏻ / ↻ (return `false` to
 stay); `Portail.toast` is how a refusal is said. `create_shell(server)` is a Flask app holding only the shell.
 
+`Portail.mountRecent("#recent")` draws the workspaces the app served before (`GET api/recent`), most recent first,
+with a field for a file that is not listed; a click serves that workspace in place of the one shown
+(`Portail.open(path)`, `POST api/open`) and reloads the tab on its server. The page decides where and when the list
+is shown — a workspace with no file yet is the usual place.
+
 ## Hooks
 
 | hook | runs | for |

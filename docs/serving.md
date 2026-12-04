@@ -100,9 +100,31 @@ and the other apps are still listed.
   crash) shows `<name> is not answering` with a Retry after three seconds, and the bar goes when it answers again.
 - All tabs of one server share ONE connection for this (a browser allows six per server).
 
+## The workspaces opened before
+
+Every workspace file a command serves is put at the head of `recent-workspaces.json` in the app's state folder: its
+path and when it was opened, the last twenty, a file once. `serving.recent_workspaces(spec)` reads it, leaving out a
+workspace that is no longer on disk.
+
+The page lists them with `Portail.mountRecent(element)` and opens one with `Portail.open(path)`:
+
+| the page asks | the server answers |
+| --- | --- |
+| `GET api/recent` | `{"recent": [{"path", "opened"}]}`, most recent first |
+| `POST api/open` `{"path"}` | `{"path", "pid", "log"}`, then launches `<name> restart <path> --port <its port> --background` |
+
+- The path is whole (`/…` or `~/…`) and names something that exists; anything else is refused with the reason.
+- A workspace another server of the app shows already is not served twice: the answer is `{"path", "url"}`, nothing
+  is launched and the tab goes to that server.
+- The workspace shown here is refused, and so is a server that runs inside another program (as ⏻ and ↻ are).
+- The tab shows `<name> is opening <file>…` and reloads once the new server answers; if none does, it names the log.
+
+An app that gives its workspace a file while it is served (a first Save) calls `serving.remember(spec,
+f"file:{path}")`, which lists it too.
+
 ## Where things are
 
 - The registry and the remembered workspace: `~/.<name>/` (`servers/<port>.json`, `last-workspace`,
-  `unsaved-workspaces.json`), or the app's `AppSpec.state_folder`.
+  `recent-workspaces.json`, `unsaved-workspaces.json`), or the app's `AppSpec.state_folder`.
 - A background server's log: `$LOGGAIR_DIR/<name>.log`; the page's ↻: `$LOGGAIR_DIR/<name>-restart.log`, both named
   in full in what is printed.
