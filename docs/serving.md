@@ -37,6 +37,20 @@ app's own command (`AppSpec.name`).
 type workspace`, or `an empty workspace`) and its URL, last. Only servers that ANSWER as the app are listed; a stale
 registry entry is dropped.
 
+`portail list` does the same for every installed app at once: each app's lines with its name in front, the apps by
+name, and `not running` for an app with no server answering:
+
+```text
+$ portail list
+demoapp    8710  /home/me/first.workspace.yaml  http://127.0.0.1:8710
+demoapp    8711  the detection type workspace  http://127.0.0.1:8711
+folderapp  not running
+```
+
+An app is listed when it names its `AppSpec` under the `portail.apps` entry points of its `pyproject.toml`
+(`demoapp = "demoapp.cli:SPEC"`); an entry point that does not load, or loads no `AppSpec`, is one line naming why,
+and the other apps are still listed.
+
 ## Stopping
 
 - `<name> stop` stops the one running server; with several it lists them and asks which (`a` = all, a number, `q` =

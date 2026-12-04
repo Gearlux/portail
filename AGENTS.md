@@ -7,8 +7,8 @@ Root `AGENTS.md` rules are not repeated here.
 
 - **What it is:** the framework a workspace web app is built on. An app serves ONE object (its workspace) behind a
   Flask page and is managed from the command line; portail holds everything that does not depend on what the
-  workspace holds: serving (foreground or detached), `stop` / `restart` / `list` by the server's identity, the
-  browser opened on an answer, the page's shell (`/api/meta`, ⏻, ↻, every open page told when its server goes), the
+  workspace holds: serving (foreground or detached), `stop` / `restart` / `list` by the server's identity (and
+  `portail list`, every installed app's servers), the browser opened on an answer, the page's shell (`/api/meta`, ⏻, ↻, every open page told when its server goes), the
   panes' layout (every pane dragged beside another), a table's columns (resized, cut at either end), the jobs (background work with its progress and a stop), the
   MCP server base, and the filter language a records list is searched with.
 - **The seam** (`portail/spec.py`): an app supplies an `AppSpec` (its name, CLI module, default port, state folder,
@@ -46,6 +46,10 @@ Usage: [`docs/serving.md`](docs/serving.md); reasons: [`docs/architecture.md`](d
   `::TestAStopSignalsOnlyTheServersItStops`, `::TestRestartingAPortSomethingElseHolds`) arch §2.
 - **Pids come from `ss`, else `lsof`, and only for the ports stopped** — never `ps`; a lookup no tool can make is an
   error, never "nothing listens". (`tests/test_pids_listening.py`, `tests/test_stop_choice.py::TestARealProcessThatBindsNoPortOutlivesTheStop`) arch §3.
+- **`portail list` finds an app only by its `portail.apps` entry point** (an `AppSpec`) and asks it through
+  `serving.running_servers`, the probe `<name> list` uses; a server's line is `cli.server_line` in both. An entry point
+  that does not load as an `AppSpec` is one line naming why, never a stop of the listing.
+  (`tests/test_portail_list.py`)
 - **A port names a server exactly as its workspace does**; a file or type spelled like a number wins.
   (`tests/test_stop_choice.py::TestAPortNumberNamesTheServerOnIt`)
 - **The port-conflict ask lives in the CLI side (`serving.resolve_port_conflict`), never in `Server`.** A saved

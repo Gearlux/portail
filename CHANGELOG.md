@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **`portail list`: every installed app's running servers** (`portail.cli.list_apps`, the `portail` command): an app
+  names its `AppSpec` under the `portail.apps` entry points, and each is asked as its own `<name> list` asks — one
+  line per server with the app's name in front, `not running` for an app with none
+  ([docs/serving.md](https://github.com/Gearlux/portail/blob/main/docs/serving.md#listing)).
 - **Tags beside a list's records** (`portail/tags.js`): `Portail.tagRow` draws a thing's tags as chips with `+ tag`
   (the tags in use offered while typing), `Portail.tagMenu` a `tags ▾` menu whose `+` and `−` write `tags has <word>`
   and `tags != <word>` into the page's filter (`Portail.tagTerms`). Both keep nothing themselves

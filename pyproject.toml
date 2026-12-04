@@ -60,6 +60,14 @@ dev = [
     "playwright>=1.40.0",
 ]
 
+[project.scripts]
+# `portail list`: every running server of every installed app (each names its AppSpec under `portail.apps`).
+portail = "portail.cli:main"
+
+# Liquifai app registration: shell completion finds the `portail` command by this entry point.
+[project.entry-points."liquifai.apps"]
+portail = "portail.cli:app"
+
 [project.urls]
 Homepage = "https://github.com/Gearlux/portail"
 Repository = "https://github.com/Gearlux/portail.git"

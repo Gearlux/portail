@@ -5,7 +5,8 @@ is managed from the command line. portail holds everything that does not depend 
 
 - **serving** in the foreground or detached (`--background`), the port settled before anything starts, the browser
   opened once the server answers;
-- **`stop` / `restart` / `list`** by the server's IDENTITY (its live `/api/meta` answer), never by a port alone;
+- **`stop` / `restart` / `list`** by the server's IDENTITY (its live `/api/meta` answer), never by a port alone, and
+  **`portail list`**: the running servers of every installed app at once;
 - **the page's shell**: `/api/meta`, the ⏻ and ↻ buttons, and every open page told when its server goes;
 - **jobs**: background work with its progress and a cooperative stop
   ([docs/jobs.md](https://github.com/Gearlux/portail/blob/main/docs/jobs.md));
@@ -49,6 +50,14 @@ The per-user state (the server registry, the last served workspace) lives in `~/
 names another folder; environment variables are named through `SPEC.env("continue_folder")` →
 `DEMOAPP_CONTINUE_FOLDER`.
 
+Name the spec under the `portail.apps` entry points of the app's `pyproject.toml`, so `portail list` lists its
+servers beside every other app's:
+
+```toml
+[project.entry-points."portail.apps"]
+demoapp = "demoapp.cli:SPEC"
+```
+
 ### 2. Implement `Served` — the workspace as portail sees it
 
 ```python
@@ -63,7 +72,9 @@ class DemoWorkspace:
 ```
 
 `path` is the workspace's file (absolute, `""` when never saved), `template` the type it was opened from (`""` for
-none). `info()["dirty"]` with a `path` makes ⏻ and ↻ ask before losing unsaved changes.
+none). A workspace class registered with confluid (`@configurable`) takes the app's name there,
+`@configurable(name="DemoappWorkspace")`: `portail list` loads every installed app's spec in one process, and two
+classes registered under one name replace each other. `info()["dirty"]` with a `path` makes ⏻ and ↻ ask before losing unsaved changes.
 
 ### 3. Add the lifecycle commands to the app's own CLI
 

@@ -1,5 +1,5 @@
 """The lifecycle commands, added to an app's own liquifai CLI: ``open`` (the default), ``workspace <type>``, ``stop``,
-``restart`` and ``list``.
+``restart`` and ``list`` — and portail's own command, ``portail list``: every installed app's running servers.
 
 An app builds its CLI and hands portail what only it knows — how to open a workspace file, an empty workspace and a
 type workspace::
@@ -17,8 +17,9 @@ Every message names the app by ``spec.name``; the commands' help is written with
 
 import sys
 from dataclasses import dataclass
+from importlib.metadata import entry_points
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Collection, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Callable, Collection, Dict, List, Optional, Tuple
 
 import yaml
 from liquifai import LiquifyApp
@@ -279,7 +280,7 @@ class Lifecycle:
             print(f"no {name} is running — start one with {first}`{name} open <workspace.yaml>`")
             return
         for server in servers:
-            print(f"{server['port']}  {server['label']}  http://{server['host']}:{server['port']}")
+            print(server_line(server))
 
     # -- naming a server ------------------------------------------------------------------------------------------
 
@@ -735,4 +736,62 @@ def add_lifecycle_commands(
     return life
 
 
-__all__ = ["Continuation", "Lifecycle", "add_lifecycle_commands"]
+def server_line(server: Dict[str, Any]) -> str:
+    """How a listing prints one running server: its port, what it serves, its URL last (a terminal makes it
+    clickable)."""
+    return f"{server['port']}  {server['label']}  http://{server['host']}:{server['port']}"
+
+
+#: The entry-point group an app names its :class:`AppSpec` under, so ``portail list`` finds it.
+APPS_GROUP = "portail.apps"
+
+app = LiquifyApp(name="portail", description="The apps built on portail, seen together.", strict_flags=True)
+
+
+@app.command(name="list")
+def list_apps() -> None:
+    """Every running server of every installed app built on portail, one line each, the app's name first.
+
+    An app is found by its ``portail.apps`` entry point (its :class:`AppSpec`), and each is asked exactly as
+    ``<name> list`` asks — the registry plus the default port, each verified by the app's own meta answer. The apps
+    are listed by name, an app running nothing as ``not running``; an entry point that does not load as an AppSpec is
+    named with the reason, and the others are still listed.
+    """
+    found = sorted(entry_points(group=APPS_GROUP), key=lambda entry: entry.name)
+    if not found:
+        print(f"no app built on portail is installed — an app names its AppSpec under the `{APPS_GROUP}` entry points")
+        return
+    rows: List[Tuple[str, str]] = []
+    for entry in found:
+        try:
+            spec = entry.load()
+        except Exception as exc:  # noqa: BLE001 - one app that does not load never hides the others
+            rows.append((entry.name, f"could not load {entry.value}: {exc}"))
+            continue
+        if not isinstance(spec, AppSpec):
+            rows.append((entry.name, f"{entry.value} is no AppSpec"))
+            continue
+        servers = serving.running_servers(spec)
+        rows.extend((spec.name, server_line(server)) for server in servers)
+        if not servers:
+            rows.append((spec.name, "not running"))
+    width = max(len(name) for name, _ in rows)
+    for name, text in rows:
+        print(f"{name:<{width}}  {text}")
+
+
+def main() -> None:
+    """The ``portail`` command."""
+    app.run()
+
+
+__all__ = [
+    "APPS_GROUP",
+    "Continuation",
+    "Lifecycle",
+    "add_lifecycle_commands",
+    "app",
+    "list_apps",
+    "main",
+    "server_line",
+]
