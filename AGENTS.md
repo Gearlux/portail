@@ -1,182 +1,228 @@
 # portail Mandates
 
-Rules only. The reasons are in [`docs/architecture.md`](docs/architecture.md), usage is in the [README](README.md).
-Root `AGENTS.md` rules are not repeated here.
+Rules only. The reasons and measurements are the records of [`docs/architecture.md`](docs/architecture.md) (cited as
+§N); what is built and how to use it is the [README](README.md) and the pages under `docs/`; open work is
+[`TASKS.md`](TASKS.md). Workspace rules are not repeated here.
 
-## Current state
+## What it is
 
-- **What it is:** the framework a workspace web app is built on. An app serves ONE object (its workspace) behind a
-  Flask page and is managed from the command line; portail holds everything that does not depend on what the
-  workspace holds: serving (foreground or detached), `stop` / `restart` / `list` by the server's identity (and
-  `portail list`, every installed app's servers), the browser opened on an answer, the page's shell (`/api/meta`, ⏻, ↻, every open page told when its server goes), the
-  panes' layout (every pane dragged beside another), a table's columns (resized, cut at either end), the jobs (background work with its progress and a stop), the
-  MCP server base, and the filter language a records list is searched with.
-- **The seam** (`portail/spec.py`): an app supplies an `AppSpec` (its name, CLI module, default port, state folder,
-  whether its workspace is a `"file"` or a `"folder"`, `Hooks`) and a workspace implementing the `Served` protocol
-  (`host`, `port`, `path`, `template`, `title`, `state_dir()`, `info()`; optionally `options`, the app's own serving
-  options, and `page`, the part of the address its browser tab opens on). portail imports nothing of any app.
-- **Module map:** `spec` · `errors` · `serving` · `cli` · `web` (the shell, `pages`) · `web/static/` (vanilla JS, no
-  build step: `shell.js`, `layout.js`, `columns.js`, `payloads.js`, `slices.js`, `sort.js`, `tags.js`, `server-events.js`) · `layout` (the
-  layout's shape rule) · `jobs` · `mcp` · `query` · `protocols`.
+The framework a workspace web app is built on, package `portail`: an app serves ONE object (its workspace) behind a
+Flask page and is managed from the command line, and portail holds everything that does not depend on what the
+workspace holds. Entry points: `portail.cli.add_lifecycle_commands` (an app's `open`, `workspace`, `stop`, `restart`,
+`list`), the `portail` command (`portail list`: every installed app's running servers) and `web.mount_shell`.
+Depends on liquifai, loggair, confluid, flask and pyyaml; the MCP SDK only behind the `mcp` extra.
+
+## Structure
+
+| module | holds |
+| --- | --- |
+| `spec` | the seam: `AppSpec` (name, CLI module, default port, state folder, `"file"` or `"folder"` workspace, `Hooks`) and the `Served` protocol (`host`, `port`, `path`, `template`, `title`, `state_dir()`, `info()`; optionally `options`, `page`) |
+| `errors` | `PortailError` and the serving errors |
+| `serving` | discovery by identity, the registry, stop, the port conflict, `--background`, the browser, `Server` |
+| `cli` | `Lifecycle`, `add_lifecycle_commands`, `server_line`, `list_apps`, `main` |
+| `web` | `shell` (`/api/meta`, ⏻, ↻, `mount_shell`), `pages` (every open page told when its server goes) |
+| `web/static/` | vanilla JS, no build step: `shell.js`, `server-events.js`, `layout.js`, `columns.js`, `payloads.js`, `slices.js`, `sort.js`, `tags.js` |
+| `layout` | `checked_layout`, the layout's shape rule on the server |
+| `jobs` | `Job`, `Jobs`: background work with its progress and a stop |
+| `mcp` | `LLMSafeMCPServer`, `ServerChoice`, `Target`: the MCP server base |
+| `query` | the filter language, `checked_slices`, `random_seed`, `shuffled` |
+| `protocols` | `Extent`, `Canvas`, `Recording`, `Recordings`, `Opener` |
+
+Docs by topic: `serving.md` (the lifecycle commands), `layout.md`, `columns.md`, `payloads.md`, `jobs.md`, `mcp.md`,
+`query.md` (the filter, slices, the sort, tags), `architecture.md`. `tests/demo_cli.py` and
+`tests/demo_folder_cli.py` are the demo apps the suite uses.
+
+## Architecture decisions
+
+Each is a record of `docs/architecture.md`, by number.
+
+- The seam: §1 `AppSpec`, `Served`, `Hooks`.
+- Finding and stopping a server: §2 identity from the live answer · §3 a stop signals only the listening pids · §21
+  `portail list` finds an app by its entry point.
+- Starting one: §4 the port conflict · §5 `--background` waits for an answer · §6 the browser opens on an answer · §7
+  `prepare` runs in the terminal · §11b folder workspaces and serving options · §12 strict options.
+- Leaving and coming back: §8 one way out, the pages told first · §9 ⏻ and ↻ · §10 a never-saved workspace continued.
+- The shell: §11 relative addresses · §11a `/api/workspace` left to an app that answers it.
+- The MCP server base: §13 a client of the served page · §14 the user picks the server · §15 LLM-safe schemas · §16
+  the `mcp` extra.
+- A records list: §17 one filter language · §22 slices, the sort and tags · §23 a table's columns · §24 a payload
+  drawn by its word · §18 the viewer's protocols.
+- The page: §19 jobs · §20 the panes' layout.
 
 ## Rules
 
-- **portail names no app built on it** — not in code, tests or docs (`tests/test_no_private_names.py`). An example
-  uses the demo app of the tests.
+### The framework and its apps
+
+- **portail names no app built on it** — not in code, tests or docs, this file included. An example uses the demo
+  app of the tests. (`tests/test_no_private_names.py`)
 - **The README, the CHANGELOG, the pages under `docs/` and the package description name neither the workspace this
-  package is developed in nor its setup tool**: a reader has neither.
+  package is developed in nor its setup tool:** a reader has neither.
   (`tests/test_packaging.py::test_the_published_text_names_no_workspace_and_no_setup_tool`)
 - **Every message names the app by `AppSpec.name`**, every file by the spec's state folder, every environment
-  variable through `AppSpec.env` — never a literal app name.
-- **A server is found by its IDENTITY, from the LIVE `/api/meta` answer** (`app` = the spec's name), never from the
-  registry copy alone, and a stop signals only the pids LISTENING on the ports of the servers it stops.
+  variable through `AppSpec.env` — never a literal app name (§1).
+- **Hooks never raise into serving:** a hook that fails is logged and serving goes on (`serving.run_hook`;
+  `tests/test_pages_told_when_leaving.py::TestServeTellsThePagesOnEveryWayOut`).
 - **A release is a tag `v<version>` on `main`'s merge commit** of a PR from `dev/main`; `release.yml` publishes it.
-  Each release raises every workspace floor to the newest release and runs the suite there, and a dependent's next
-  release raises its `portail>=` the same way (user choice 2026-11-26).
-- **Hooks never raise into serving**: a hook that fails is logged and serving goes on.
 
-## Serving and the lifecycle commands
+### Serving and the lifecycle commands
 
-Usage: [`docs/serving.md`](docs/serving.md); reasons: [`docs/architecture.md`](docs/architecture.md) §2-12.
+Usage: [`docs/serving.md`](docs/serving.md).
 
-- **A stop never signals what does not answer as the app.** The fallback of a stop compares the IDENTITY (file, else
-  `type:<template>`) the live `/api/meta` gives with what was named; a listener that does not answer as `spec.name` is
-  refused (`refuse_a_foreign_holder`, the one wording for `stop` and `restart <port>`), never SIGTERMed — with no
-  identity to compare too. (`tests/test_stop_choice.py::TestAPortServingSomethingElseIsRefused`,
-  `::TestAStopSignalsOnlyTheServersItStops`, `::TestRestartingAPortSomethingElseHolds`) arch §2.
+- **A server is found by its IDENTITY, from the LIVE `/api/meta` answer** (`app` = the spec's name; the identity is
+  its file, else `type:<template>`), never from the registry copy alone (§2).
+- **A stop never signals what does not answer as the app:** the fallback of a stop compares the live identity with
+  what was named; a listener that does not answer as `spec.name` is refused (`refuse_a_foreign_holder`, the one
+  wording for `stop` and `restart <port>`), never SIGTERMed — with no identity to compare too (§2;
+  `tests/test_stop_choice.py::TestAPortServingSomethingElseIsRefused`, `::TestAStopSignalsOnlyTheServersItStops`,
+  `::TestRestartingAPortSomethingElseHolds`).
 - **Pids come from `ss`, else `lsof`, and only for the ports stopped** — never `ps`; a lookup no tool can make is an
-  error, never "nothing listens". (`tests/test_pids_listening.py`, `tests/test_stop_choice.py::TestARealProcessThatBindsNoPortOutlivesTheStop`) arch §3.
+  error, never "nothing listens" (§3; `tests/test_pids_listening.py`,
+  `tests/test_stop_choice.py::TestARealProcessThatBindsNoPortOutlivesTheStop`).
 - **`portail list` finds an app only by its `portail.apps` entry point** (an `AppSpec`) and asks it through
   `serving.running_servers`, the probe `<name> list` uses; a server's line is `cli.server_line` in both. An entry point
-  that does not load as an `AppSpec` is one line naming why, never a stop of the listing.
-  (`tests/test_portail_list.py`)
-- **A port names a server exactly as its workspace does**; a file or type spelled like a number wins.
-  (`tests/test_stop_choice.py::TestAPortNumberNamesTheServerOnIt`)
-- **The port-conflict ask lives in the CLI side (`serving.resolve_port_conflict`), never in `Server`.** A saved
+  that does not load as an `AppSpec` is one line naming why, never a stop of the listing (§21;
+  `tests/test_portail_list.py`).
+- **A port names a server exactly as its workspace does;** a file or type spelled like a number wins
+  (`tests/test_stop_choice.py::TestAPortNumberNamesTheServerOnIt`).
+- **The port-conflict ask lives in the CLI side (`serving.resolve_port_conflict`), never in `Server`:** a saved
   workspace keeps its port (another workspace asks `[Y/n]`, a foreign program is `serve()`'s located error); a type
-  workspace takes the next free port unless `--port` names it; a busy port is never registered.
-  (`tests/test_auto_port.py`) arch §4.
+  workspace takes the next free port unless `--port` names it; a busy port is never registered (§4;
+  `tests/test_auto_port.py`).
 - **`--background`: the conflict settles before the fork, the child's argv is REBUILT, it runs from `neutral_cwd()`,
-  the parent returns only on an answer; a workspace already answering starts no child.** (`tests/test_background.py`,
-  `tests/test_browser_open.py::TestABackgroundStartWhileTheSameWorkspaceRuns`) arch §5.
+  the parent returns only on an answer; a workspace already answering starts no child** (§5;
+  `tests/test_background.py`, `tests/test_browser_open.py::TestABackgroundStartWhileTheSameWorkspaceRuns`).
 - **A workspace's `page` is read by `open_browser` alone** (`serving.page_of`): never registered, never in `info()`,
-  never handed to a `--background` child or a restart. (`tests/test_browser_open.py::TestAWorkspaceThatNamesItsPage`)
-- **The browser opens only on an ANSWER**; `--browser` defaults `new` (serving) / `never` (restart); the suite never
-  opens a real tab (`conftest.browser_opens`). (`tests/test_browser_open.py`) arch §6.
+  never handed to a `--background` child or a restart
+  (`tests/test_browser_open.py::TestAWorkspaceThatNamesItsPage`).
+- **The browser opens only on an ANSWER;** `--browser` defaults `new` (serving) / `never` (restart) (§6;
+  `tests/test_browser_open.py`).
 - **`Hooks.prepare` runs in the terminal before `register_server`** (a `-b` child is handed `spec.env("prepared")`);
-  `Hooks.starting` before the app answers. (`tests/test_background.py::TestWhatTheChildIsAskedToDo`) arch §7.
+  `Hooks.starting` before the app answers (§7; `tests/test_background.py::TestWhatTheChildIsAskedToDo`).
 - **One way out:** SIGTERM / SIGHUP take Ctrl+C's path; the `finally` tells the pages FIRST, then `Hooks.leaving`;
-  never a second shutdown path. (`tests/test_pages_told_when_leaving.py::TestServeTellsThePagesOnEveryWayOut`) arch §8.
-- **⏻ is SIGTERM to itself, ↻ is `<name> restart <port> --background` launched** — each after its answer is sent, both
-  refused unless `serve()` holds the handler (`_ends_on_sigterm`). (`tests/test_exit.py`,
-  `tests/test_restart_button.py`) arch §9.
+  never a second shutdown path (§8; `tests/test_pages_told_when_leaving.py::TestServeTellsThePagesOnEveryWayOut`).
 - **Every page hears `leaving`** through ONE shared worker per server (dedicated-worker fallback); `why=restart` only
-  when the workspace comes back on the same host and port. (`tests/test_pages_told_when_leaving.py`) arch §8.
-- **A never-saved workspace is continued only through `Hooks.continued`**; the record is written by the process that
+  when the workspace comes back on the same host and port (§8; `tests/test_pages_told_when_leaving.py`).
+- **⏻ is SIGTERM to itself, ↻ is `<name> restart <port> --background` launched** — each after its answer is sent, both
+  refused unless `serve()` holds the handler (`_ends_on_sigterm`) (§9; `tests/test_exit.py`,
+  `tests/test_restart_button.py`).
+- **A never-saved workspace is continued only through `Hooks.continued`;** the record is written by the process that
   binds; an emptied head ends the walk; a saved workspace's port is never taken by a stopped one unless `--port` names
-  it. (`tests/test_continue_unsaved.py`) arch §10.
+  it (§10; `tests/test_continue_unsaved.py`).
 - **"Is this a workspace on disk" is asked in ONE place** (`Lifecycle.is_workspace`: a file, or a folder for
   `AppSpec(workspace="folder")`) — never `Path.is_file()` in a command. Nothing is read from a folder workspace before
   it is served. A workspace's `options` ride into a `--background` child (`serving.background_command`) and a restart
-  (the named ones, else the running server's); an app without options gets the argv it always got.
-  (`tests/test_folder_workspace.py`) arch §11b.
-- **The shell adds `/api/workspace` only when the app routes none**; `/api/meta` is always the shell's.
-  (`tests/test_folder_workspace.py::TestAnAppsOwnWorkspaceRoute`) arch §11a.
-- **Every address the page uses is RELATIVE**; the shell's files live under `/portail/`.
-  (`tests/test_shell.py::TestEveryAddressIsRelative`) arch §11.
-- **The suite never reaches a live server**: every request of the lifecycle goes through `serving._urlopen`, which
-  `conftest._no_live_http` closes; a test that needs HTTP opens it itself. Real processes in tests run on free ports
-  with their own HOME — never a port of the operator's, never a stop of a process the test did not start.
+  (the named ones, else the running server's); an app without options gets the argv of one that has none (§11b;
+  `tests/test_folder_workspace.py`).
+- **An undeclared option is refused:** an app's CLI is `LiquifyApp(strict_flags=True)`, and so is portail's own (§12;
+  `tests/test_cli.py::TestAnUnknownOptionIsRefused`).
 
-## The panes' layout
+### The page's shell
 
-Usage: [`docs/layout.md`](docs/layout.md); reasons: [`docs/architecture.md`](docs/architecture.md) §20.
+- **The shell adds `/api/workspace` only when the app routes none;** `/api/meta` is always the shell's (§11a;
+  `tests/test_folder_workspace.py::TestAnAppsOwnWorkspaceRoute`).
+- **Every address the page uses is RELATIVE;** the shell's files live under `/portail/` (§11;
+  `tests/test_shell.py::TestEveryAddressIsRelative`).
+
+### The panes' layout
+
+Usage: [`docs/layout.md`](docs/layout.md); every rule here is §20.
 
 - **One tree of rows and columns holds every pane** (`Portail.layout`): a node is `pane`, `row` or `column` with an
   optional `share` (room beside its siblings, never pixels); a pane is named once. `portail.layout.checked_layout` and
   `layout.js`'s `parsed` are the ONE shape rule written twice — a change to one is a change to both; a saved tree that
-  is no layout draws the default. (`tests/test_layout.py::TestTheLayoutRuleOnTheServer`,
-  `::TestTheFirstLayout::test_a_saved_layout_that_is_no_layout_draws_the_default`)
+  is no layout draws the default (`tests/test_layout.py::TestTheLayoutRuleOnTheServer`,
+  `::TestTheFirstLayout::test_a_saved_layout_that_is_no_layout_draws_the_default`).
 - **A drop wraps its target** in a split of the drop's direction, the two sharing the target's room, then the tree is
   put in its one form (a split of one child is that child; a split inside one of its own direction joins it, each child
   keeping its room). The zone is the target's edge nearest the pointer; within `EDGE_PX` of the whole layout's edge
-  the target is the whole layout. (`tests/test_layout.py::TestADrop`, `::TestTheLayoutsOwnEdges`)
+  the target is the whole layout (`tests/test_layout.py::TestADrop`, `::TestTheLayoutsOwnEdges`).
 - **The page's own elements are moved, never built again, and only when their place changed** — an open or a close
-  moves nothing (an element taken out of the document and back loses its scroll). A pane not `shown` takes no room
-  and keeps its leaf; one outside the layout's own containers is left where the page put it.
-  (`::test_the_moved_pane_is_the_same_element_and_keeps_what_it_holds`, `tests/test_layout.py::TestClosedPanes`)
-- **A press under 4 px is the handle's own click**; a drag swallows the click after it. `save(tree)` is called once
+  moves nothing (an element taken out of the document and back loses its scroll). A pane outside the layout's own
+  containers is left where the page put it
+  (`::test_the_moved_pane_is_the_same_element_and_keeps_what_it_holds`, `tests/test_layout.py::TestClosedPanes`).
+- **A press under 4 px is the handle's own click;** a drag swallows the click after it. `save(tree)` is called once
   per drop, once per border let go and once per arrow key on a focused border — never for the first layout, an `add`,
-  an open, a close or a fold. (`::test_a_press_that_barely_moves_is_a_click`, `tests/test_layout.py::TestTheBorders`)
-- **A pane not `shown` is not displayed** (the layout sets `display: none` and takes it back); a `folded` one takes its
-  own size (`flex: 0 0 auto`), a split of folded panes too, and a border moves room only between the OPEN panes around
-  it. Only the room the shares divide moves: a pane's padding and border are its own (`mover`), and every pane is
-  `border-box`. (`tests/test_layout.py::TestFoldedPanes`, `::test_a_pane_not_shown_takes_no_room_even_with_padding`,
-  `::test_a_border_follows_the_pointer_beside_panes_with_padding`)
+  an open, a close or a fold (`::test_a_press_that_barely_moves_is_a_click`, `tests/test_layout.py::TestTheBorders`).
+- **A pane not `shown` is not displayed and keeps its leaf** (the layout sets `display: none` and takes it back); a
+  `folded` one takes its own size (`flex: 0 0 auto`), a split of folded panes too, and a border moves room only
+  between the OPEN panes around it. Only the room the shares divide moves: a pane's padding and border are its own
+  (`mover`), and every pane is `border-box` (`tests/test_layout.py::TestFoldedPanes`,
+  `::test_a_pane_not_shown_takes_no_room_even_with_padding`,
+  `::test_a_border_follows_the_pointer_beside_panes_with_padding`).
 
-## A table's columns
+### A records list: columns, payloads, the filter, slices, the sort, tags
 
-Usage: [`docs/columns.md`](docs/columns.md).
+Usage: [`docs/columns.md`](docs/columns.md), [`docs/payloads.md`](docs/payloads.md),
+[`docs/query.md`](docs/query.md).
 
-- **Widths and cuts are style rules by a column's place**, so rows added later need no call; they reach the table's
-  own cells only, never a `colspan` cell or a nested table; a dragged width is `!important`, over the page's own style.
-  (`tests/test_columns.py::TestWhatTheRulesReach`)
+- **A page piece keeps nothing itself** (`Portail.slices`, `Portail.sort`, `Portail.tagRow`, `Portail.tagMenu`,
+  `Portail.columns`): the page hands it what it reads, its apply and its save, and the piece never holds a second
+  filter, sort or width state (§22, §23; `tests/test_slices.py`, `tests/test_sort.py`, `tests/test_tags.py`,
+  `tests/test_columns.py`).
+- **The filter language has no flags of its own:** an app declares its flag words (`flag_pairs`) mapped to state keys
+  (§17; `tests/test_query.py`).
+- **A slice is a filter kept under a name, checked by ONE rule** (`query.checked_slices`): a blank or repeated name,
+  or a filter `parse` cannot read (read without the app's flags and aliases), is refused naming the slice; the order
+  given is the chips' order. A chip is lit while the filter applied is its own; its handlers are SET on the element,
+  never added (§22; `tests/test_query.py::TestASliceIsANamedFilter`, `tests/test_slices.py`).
+- **A list's sort is ONE spelling, and a random order is a seed:** `[-]<key>` (no key: the list's own order), or
+  `?<seed>` — `query.random_seed` reads it (a seed that is no whole number is a `QueryError`), `query.shuffled` places
+  each item by a hash of the seed and its id, never its position. `Portail.sortOf` / `sortText` read and write the
+  spelling; random is the word, never a glyph (§22; `tests/test_query.py::TestARandomSort`, `tests/test_sort.py`).
+- **The tags menu WRITES the filter, by one rule** (`Portail.tagTerms(filter, word, how, key)`): `+` adds the word to
+  the one `<key> has a, b` term (ANY of them), `−` writes `<key> != word`, a lit sign takes the word out, a word is
+  never in both, every other term is kept in its place. A menu made again on the same button closes the one open
+  (§22; `tests/test_tags.py`).
+- **Column widths and cuts are style rules by a column's place**, so rows added later need no call; they reach the
+  table's own cells only, never a `colspan` cell or a nested table; a dragged width is `!important`, over the page's
+  own style (§23; `tests/test_columns.py::TestWhatTheRulesReach`).
 - **Whether a click is on an ellipsis is asked in ONE place** (`Portail.onCutEnd`), by the table and by a page's own
-  list alike. (`tests/test_columns.py::TestAListThatIsNoTable`)
-- **A grip's press and an ellipsis' click are taken in the capture phase**: neither is the header's click nor the
+  list alike (`tests/test_columns.py::TestAListThatIsNoTable`).
+- **A grip's press and an ellipsis' click are taken in the capture phase:** neither is the header's click nor the
   row's; any other click is the page's own. `save(state)` is called once per drag let go, per reset and per cut
-  moved — never for the first draw or a `refresh`. (`tests/test_columns.py`)
-
-## A payload drawn
-
-Usage: [`docs/payloads.md`](docs/payloads.md).
-
+  moved — never for the first draw or a `refresh` (`tests/test_columns.py`).
 - **A payload is drawn by the word it carries** (`Portail.drawPayload`): `payload` is `table`, `series` or
-  `scatter`, and the drawing never reads the shape of an array to decide what it is (a falling series is lines, four
-  points are points). A `null` is a gap, a left-out point or `–`; an `error` is drawn as its words. The colours are
-  the caller's to give (`colour(label, classes, value)`), else eight fixed hues then grey. The forms are
-  recordstream's `payload_json`; a change there is a change here. (`tests/test_payloads.py`)
+  `scatter`, and the drawing never reads the shape of an array to decide what it is. A `null` is a gap, a left-out
+  point or `–`; an `error` is drawn as its words. The colours are the caller's to give (`colour(label, classes,
+  value)`), else eight fixed hues then grey. The forms are recordstream's `payload_json`; a change there is a change
+  here (§24; `tests/test_payloads.py`).
+- **The protocols are structural** (`typing.Protocol`): a domain implements them without importing portail (§18;
+  `tests/test_protocols.py`).
 
-## Jobs, the MCP server base, the filter language, the protocols
+### Jobs and the MCP server base
 
-Usage: [`docs/jobs.md`](docs/jobs.md), [`docs/mcp.md`](docs/mcp.md), [`docs/query.md`](docs/query.md); reasons:
-`docs/architecture.md` §13-19.
+Usage: [`docs/jobs.md`](docs/jobs.md), [`docs/mcp.md`](docs/mcp.md).
 
 - **A job is stopped only by its own work:** `Jobs.stop` sets a flag and answers; `stopped` is set by a work that
   READ the flag (`stop_asked`) or was thrown out by `check_stop()` — never by the stop itself, never by
   interrupting an op. One job per key; a second start answers the running one. `portail.jobs` imports no Flask and
-  mounts no route. (`tests/test_jobs.py`) arch §19.
+  mounts no route (§19; `tests/test_jobs.py`).
 - **The MCP server is a CLIENT of the served page:** every tool answers in-band and never raises, never starts the
   app, and the process always starts. The user picks the server — `port`, else the SDK's `Resolve`/`Elicit` question,
-  never `ctx.elicit()`; an "always" answer is kept per client name in `spec.state_dir() / "mcp-clients.json"`.
-  (`tests/test_mcp.py`) arch §13-14.
+  never the context's own `elicit()`; an "always" answer is kept per client name in
+  `spec.state_dir() / "mcp-clients.json"` (§13, §14; `tests/test_mcp.py`).
 - **`mcp` is the `[mcp]` extra:** only `portail/mcp.py` imports the SDK, nothing in portail imports `portail.mcp`,
-  and nothing imports `anthropic` / `pydantic_ai`. (`tests/test_llm_free.py`) arch §16.
-- **The filter language has no flags of its own:** an app declares its flag words (`flag_pairs`) mapped to state keys.
-  (`tests/test_query.py`) arch §17.
-- **A slice is a filter kept under a name, and checked by ONE rule** (`query.checked_slices`, user choice 2026-11-30:
-  each app keeps `{name: filter}` in its workspace file): a blank or repeated name, or a filter `parse` cannot read
-  (read without the app's flags and aliases), is refused naming the slice; the order given is the chips' order.
-  `Portail.slices` (`slices.js`) draws them beside the page's filter and keeps nothing itself: the page hands it its
-  filter, its apply and its save. A chip is lit while the filter applied is its own; its handlers are SET on the
-  element, so a row made again answers each click once. (`tests/test_query.py::TestASliceIsANamedFilter`,
-  `tests/test_slices.py`)
-- **A list's sort is ONE spelling, and a random order is a seed** (user request 2026-11-30: "1 entry per property
-  with next to it up / down / random", the implementation shared): `[-]<key>` (no key: the list's own order), or
-  `?<seed>` — `query.random_seed` reads it (a seed that is no whole number is a `QueryError`), `query.shuffled` places
-  each item by a hash of the seed and its id, never its position, so the pages, a reload and a filter keep the order.
-  `Portail.sort` (`sort.js`) is an entry per key with ↓ ↑ random beside it and keeps nothing itself: the page hands it
-  its keys, its sort and its apply; a key picked keeps the direction, random greys the keys and applies a new seed, a
-  sort by a key not offered gets an entry of its own; `Portail.sortOf` / `sortText` read and write the spelling.
-  random is a word: ⤨ and ⤮ were drawn too small to read at a list's font size. (`tests/test_query.py::TestARandomSort`,
-  `tests/test_sort.py`)
-- **Tags are drawn by two pieces that keep nothing themselves** (`tags.js`, user picks 2026-12-01): `Portail.tagRow` (a
-  thing's tags as chips, × takes one away, `+ tag` offering the tags in use that the thing lacks, most used first;
-  Enter adds the offer chosen or the word typed; a refusal is toasted and the word stays in the field) and
-  `Portail.tagMenu` (`tags ▾`: a `− word +` line per tag with its count). The menu WRITES the filter, never a filter
-  state of its own: `Portail.tagTerms(filter, word, how, key)` is the one rule — `+` adds the word to the one
-  `<key> has a, b` term (ANY of them), `−` writes `<key> != word`, a lit sign takes the word out, a word is never in
-  both, every other term is kept in its place. A menu made again on the same button closes the one open.
-  (`tests/test_tags.py`)
-- **The protocols are structural** (`typing.Protocol`): a domain implements them without importing portail.
-  (`tests/test_protocols.py`) arch §18.
+  and nothing imports `anthropic` / `pydantic_ai` (§16; `tests/test_llm_free.py`).
+
+## Standing user rulings
+
+- Each release raises every workspace floor to the newest release and runs the suite there, and a dependent's next
+  release raises its `portail>=` the same way (2026-11-26).
+- Each app keeps its slices as `{name: filter}` in its own workspace file; portail checks and draws them
+  (2026-11-30).
+- The sort control is one entry per property with up / down / random beside it, one implementation shared by every
+  app (2026-11-30).
+- Tags are drawn by a row on the thing and a menu that writes the filter (2026-12-01).
+
+## Working on it
+
+- **The suite never reaches a live server:** every request of the lifecycle goes through `serving._urlopen`, which
+  `conftest._no_live_http` closes; a test that needs HTTP opens it itself. It reads the default port free
+  (`conftest._the_default_port_reads_free`) and never opens a real tab (`conftest.browser_opens`).
+- **Real processes in tests run on free ports with their own HOME** — never a port of the operator's, never a stop of
+  a process the test did not start.
+- **The page pieces are proven in chromium** (`tests/browsers.py`, playwright in the `dev` extra): behaviour that
+  lives in a script under `web/static/` is tested in a page, never by reading the script.
+- **The fast run leaves out `slow`** (`addopts = "--cov-branch -m 'not slow'"`).
+- **An entry-point change needs a reinstall:** `uv pip install -e ./portail --no-deps` after touching
+  `[project.scripts]` or an entry-point table.

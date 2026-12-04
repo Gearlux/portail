@@ -1,7 +1,8 @@
 # portail — architecture
 
 Decision records, each Context → Decision → Consequences: serving, the lifecycle commands and the page's shell
-(§1-12), the MCP server base (§13-16), the filter language (§17) and the viewer's protocols (§18).
+(§1-12, §21), the MCP server base (§13-16), the filter language (§17), the viewer's protocols (§18), jobs (§19), the
+panes' layout (§20) and the pieces of a records list (§22-24).
 
 ## 1. One seam: `AppSpec`, `Served`, `Hooks`
 
@@ -286,3 +287,79 @@ focusable separator whose arrow keys move it. A press under 4 px is the handle's
 **Consequences.** An app hands its panes to the layout and keeps no containers or dividers of its own. A saved tree
 that is no layout draws the default, and a name the page never adds stays in the tree, so a layout survives a page that
 lacks one of its panes.
+
+## 21. `portail list` finds an app by its entry point
+
+**Context.** Each app lists its own servers (`<name> list`). With several apps installed, seeing what runs meant one
+command per app, and portail imports nothing of an app, so it cannot know their names.
+
+**Decision.** An app names its `AppSpec` under the `portail.apps` entry points of its `pyproject.toml`. `portail list`
+(`cli.list_apps`) loads every such entry point, sorted by name, and asks each spec through
+`serving.running_servers` — the registry plus the default port, each verified by the app's own `/api/meta` answer,
+the probe `<name> list` uses. A server's line is `cli.server_line` in both commands, with the app's name in front; an
+app running nothing is `not running`. An entry point that does not load, or loads something that is no `AppSpec`, is
+one line naming why, and the others are still listed.
+
+**Consequences.** An app without the entry point is invisible to `portail list` and loses nothing else. Every
+installed app's spec module is imported in one process, so two apps must not register their workspace class under one
+configuration name (the README's step 2). Pins: `tests/test_portail_list.py`.
+
+## 22. Slices, the sort and tags: one rule on the server, a page piece that keeps nothing
+
+**Context.** A records list is filtered, sorted and tagged in every app that has one. Each app wrote its own controls
+and its own spelling, and a control that kept its own state drifted from the filter the page had applied.
+
+**Decision (2026-11-30, tags 2026-12-01).** The filter text is the one state. Each feature is a rule in
+`portail.query` and a page piece that is handed what it reads, its apply and its save, and keeps nothing itself.
+
+- A slice is a filter kept under a name. The app keeps `{name: filter}` in its workspace file; `checked_slices`
+  refuses a blank or repeated name and a filter `parse` cannot read (read without the app's flags and aliases),
+  naming the slice, and keeps the order given, which is the chips' order. `Portail.slices` (`slices.js`) draws the
+  chips; a chip is lit while the filter applied is its own, however it got there.
+- A sort is one spelling: `[-]<key>`, or `?<seed>` for a random order. `random_seed` reads the seed (one that is no
+  whole number is a `QueryError`) and `shuffled` places each item by a hash of the seed and its id, never its
+  position, so the pages of a list, a reload and a filter keep the order. `Portail.sort` (`sort.js`) is an entry per
+  key with ↓ ↑ random beside it: a key picked keeps the direction, random greys the keys and applies a new seed, and a
+  sort by a key not offered gets an entry of its own.
+- Tags are drawn by `Portail.tagRow` (a thing's tags as chips; `+ tag` offers the tags in use that the thing lacks,
+  most used first; a refusal is shown and the word stays in the field) and `Portail.tagMenu` (a `− word +` line per
+  tag with its count). The menu writes the filter through `Portail.tagTerms(filter, word, how, key)`: `+` adds the
+  word to the one `<key> has a, b` term, `−` writes `<key> != word`, a lit sign takes the word out, a word is never
+  in both, and every other term keeps its place.
+
+**Consequences.** A chip, a sort entry or a tag sign applies exactly what typing the same text does, so a list, a map
+and anything else that reads the filter follow with no code of their own. A slice row is drawn again whenever the
+filter changes, so its handlers are SET on the element, never added: a row made again answers each click once. `random`
+is written as a word: the glyphs ⤨ and ⤮ were too small to read at a list's font size. A tags menu made again on the
+same button closes the one open. Pins: `tests/test_query.py::TestASliceIsANamedFilter`, `::TestARandomSort`,
+`tests/test_slices.py`, `tests/test_sort.py`, `tests/test_tags.py`.
+
+## 23. A table's column widths and cuts are style rules by the column's place
+
+**Context.** A list is drawn again page by page and row by row. A width set on each cell had to be set again for every
+row added, and the page's own style sheet often sized the same cells.
+
+**Decision.** `Portail.columns` (`columns.js`) writes one style rule per column, addressed by the column's place in
+the table, for its width and for the end its text is cut at. The rules reach the table's own cells only — never a
+`colspan` cell or a table nested in a cell — and a dragged width is `!important`. Whether a click fell on an ellipsis
+is asked in one place, `Portail.onCutEnd`, by the table and by a page's own list alike. A grip's press and an
+ellipsis' click are taken in the capture phase.
+
+**Consequences.** Rows added later need no call. A grip or an ellipsis is never the header's click (a sort) nor the
+row's (a selection); every other click stays the page's own. `save(state)` is called once per drag let go, per reset
+and per cut moved, never for the first draw or a `refresh`, so a page that keeps the state writes it only when a
+person changed it. Pins: `tests/test_columns.py`.
+
+## 24. A payload is drawn by the word it carries
+
+**Context.** A page that decides what to draw from the shapes of the arrays it is handed has to guess: whether a
+few values are points or a line, and which array is the x axis.
+
+**Decision.** `Portail.drawPayload` (`payloads.js`) reads `payload` — `table`, `series` or `scatter` — and draws that
+form; it never reads a shape to decide what something is (a falling series is lines, four points are points). A
+`null` is a value nobody has: a gap in a line, a point left out, `–` in a cell. An answer carrying `error` in place
+of `payload` is drawn as its words. The colours are the caller's (`colour(label, classes, value)`), else eight fixed
+hues then grey. The forms are those recordstream's `payload_json` writes.
+
+**Consequences.** An app draws a new plot by answering a payload, with no drawing code of its own. A change to
+recordstream's forms is a change to `payloads.js` in the same step. Pins: `tests/test_payloads.py`.
