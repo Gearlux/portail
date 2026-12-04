@@ -441,6 +441,25 @@ def record_recent(spec: AppSpec, path: Union[str, Path]) -> None:
         logger.debug(f"could not record the workspace as opened: {exc}")
 
 
+def forget_recent(spec: AppSpec, path: Union[str, Path]) -> None:
+    """Take the workspace at ``path`` off :data:`RECENT_RECORD` — for a folder, every workspace inside it too. What an
+    app calls for each path it deletes: a file that is gone is only left out while it is gone, so a file made again at
+    its path would be listed as opened. Never raises."""
+    record = spec.state_dir() / RECENT_RECORD
+    try:
+        if not record.is_file():
+            return
+        gone = Path(path).resolve()
+        kept = [
+            entry
+            for entry in recent_workspaces(spec)
+            if gone != Path(entry["path"]).resolve() and gone not in Path(entry["path"]).resolve().parents
+        ]
+        record.write_text(json.dumps(kept, indent=1) + "\n")
+    except OSError as exc:  # state is a convenience — a delete must never fail on it
+        logger.debug(f"could not take {path} off the workspaces opened: {exc}")
+
+
 def open_elsewhere_choice(spec: AppSpec) -> str:
     """What the page does with its own server when it goes to the server that shows the workspace asked for
     (:data:`OPEN_ELSEWHERE_RECORD`): ``stop``, ``keep``, or ``ask`` — also when nothing is kept or the record cannot be
@@ -1507,6 +1526,7 @@ __all__ = [
     "UNSAVED_RECORD",
     "app_at",
     "continue_command",
+    "forget_recent",
     "get_json",
     "keep_open_elsewhere_choice",
     "kept_until",

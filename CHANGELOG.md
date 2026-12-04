@@ -26,6 +26,10 @@ All notable changes to this project are documented here. The format follows
   says a kept choice with an *Ask me again*. The open's answer carries `can_stop`; a server that runs inside another
   program is kept and nothing is asked
   ([docs/serving.md](https://github.com/Gearlux/portail/blob/main/docs/serving.md#the-workspaces-opened-before)).
+- **A deleted workspace leaves the list**: `serving.forget_recent(spec, path)` takes a workspace an app deletes off
+  `recent-workspaces.json` — for a folder, every workspace inside it. A workspace made again at a deleted one's path
+  was listed as opened before
+  ([docs/serving.md](https://github.com/Gearlux/portail/blob/main/docs/serving.md#the-workspaces-opened-before)).
 - **A new empty workspace, opened from the page**: `Portail.openEmpty()` (`POST /api/open {"empty": true}`) serves
   what a bare `<name>` serves in place of the workspace shown, through `<name> restart --empty --port <its port>
   --background`; the tab reloads on the new server

@@ -104,7 +104,9 @@ and the other apps are still listed.
 
 Every workspace file a command serves is put at the head of `recent-workspaces.json` in the app's state folder: its
 path and when it was opened, the last twenty, a file once. `serving.recent_workspaces(spec)` reads it, leaving out a
-workspace that is no longer on disk.
+workspace that is no longer on disk. An app that deletes a workspace calls `serving.forget_recent(spec, path)` for each
+path it deletes — a folder takes every workspace inside it off the list too — so a file made again at that path is not
+listed as opened.
 
 The page lists them with `Portail.mountRecent(element)`, opens one with `Portail.open(path)`, and opens a new empty
 workspace — what a bare `<name>` serves — with `Portail.openEmpty()`:

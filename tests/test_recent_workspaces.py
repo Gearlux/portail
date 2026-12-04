@@ -119,6 +119,40 @@ class TestTheList:
         assert isinstance(json.loads((state / "recent-workspaces.json").read_text()), list)
 
 
+class TestAWorkspaceDeleted:
+    """An app that deletes a workspace takes it off the list (``forget_recent``): a file that is gone is only left out
+    while it is gone, so a file made again at its path would be listed as opened."""
+
+    def test_a_forgotten_file_leaves_the_list(self, tmp_path: Path) -> None:
+        one, two = _file(tmp_path, "one.yaml"), _file(tmp_path, "two.yaml")
+        serving.remember(DEMO_SPEC, f"file:{one}")
+        serving.remember(DEMO_SPEC, f"file:{two}")
+        serving.forget_recent(DEMO_SPEC, two)
+        assert [entry["path"] for entry in serving.recent_workspaces(DEMO_SPEC)] == [one]
+
+    def test_a_forgotten_folder_takes_every_workspace_inside_it(self, tmp_path: Path) -> None:
+        (tmp_path / "lab" / "projects").mkdir(parents=True)
+        (tmp_path / "other").mkdir()
+        inside = [_file(tmp_path / "lab", "lab.yaml"), _file(tmp_path / "lab" / "projects", "alpha.yaml")]
+        outside = _file(tmp_path / "other", "lab.yaml")
+        for path in (outside, *inside):
+            serving.remember(DEMO_SPEC, f"file:{path}")
+        serving.forget_recent(DEMO_SPEC, tmp_path / "lab")
+        assert [entry["path"] for entry in serving.recent_workspaces(DEMO_SPEC)] == [outside]
+
+    def test_a_file_made_again_where_a_forgotten_one_was_is_not_listed(self, tmp_path: Path) -> None:
+        one = _file(tmp_path, "alpha.yaml")
+        serving.remember(DEMO_SPEC, f"file:{one}")
+        Path(one).unlink()
+        serving.forget_recent(DEMO_SPEC, one)
+        _file(tmp_path, "alpha.yaml")  # a new workspace of the same name, never served
+        assert serving.recent_workspaces(DEMO_SPEC) == []
+
+    def test_nothing_listed_yet_writes_no_list(self, state: Path, tmp_path: Path) -> None:
+        serving.forget_recent(DEMO_SPEC, _file(tmp_path, "one.yaml"))
+        assert not (state / "recent-workspaces.json").exists()
+
+
 class TestTheRoutes:
     def test_the_list_is_answered(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         one = _file(tmp_path, "one.yaml")
