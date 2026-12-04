@@ -115,7 +115,7 @@ Usage: [`docs/serving.md`](docs/serving.md).
   --background` (`{"empty": true}`), never a never-saved one continued. Every workspace FILE served is listed by
   `remember` in `recent-workspaces.json`; `Portail.mountRecent` draws the list and keeps nothing (§9a;
   `tests/test_recent_workspaces.py`). A workspace an app deletes is taken off it with `forget_recent`, never only left
-  out while it is gone (`::TestAWorkspaceDeleted`).
+  out while it is gone, and is no longer the workspace served last (`::TestAWorkspaceDeleted`).
 - **The server a tab leaves for the one that shows a file is stopped only on the person's answer:** the open's answer
   carries `can_stop`; the page asks keep / stop / Esc, unless a choice is kept in `<state>/open-elsewhere.json`
   (`api/open-elsewhere`: `stop` | `keep` | `ask`) — on the server, never in the browser (each port is its own

@@ -442,20 +442,25 @@ def record_recent(spec: AppSpec, path: Union[str, Path]) -> None:
 
 
 def forget_recent(spec: AppSpec, path: Union[str, Path]) -> None:
-    """Take the workspace at ``path`` off :data:`RECENT_RECORD` — for a folder, every workspace inside it too. What an
-    app calls for each path it deletes: a file that is gone is only left out while it is gone, so a file made again at
-    its path would be listed as opened. Never raises."""
-    record = spec.state_dir() / RECENT_RECORD
+    """Take the workspace at ``path`` off :data:`RECENT_RECORD` — for a folder, every workspace inside it too — and,
+    when one of them was served last, forget :data:`LAST_WORKSPACE`, so a bare restart serves an empty workspace as on
+    a first run. What an app calls for each path it deletes: a file that is gone is only left out while it is gone,
+    so a file made again at its path would be listed as opened, and served by a bare restart. Never raises."""
+    gone = Path(path).resolve()
+
+    def deleted(where: str) -> bool:
+        place = Path(where).resolve()
+        return place == gone or gone in place.parents
+
+    state = spec.state_dir()
     try:
-        if not record.is_file():
-            return
-        gone = Path(path).resolve()
-        kept = [
-            entry
-            for entry in recent_workspaces(spec)
-            if gone != Path(entry["path"]).resolve() and gone not in Path(entry["path"]).resolve().parents
-        ]
-        record.write_text(json.dumps(kept, indent=1) + "\n")
+        what = last_spec(spec)
+        if what.startswith("file:") and deleted(what[len("file:") :]):
+            (state / LAST_WORKSPACE).unlink()
+        record = state / RECENT_RECORD
+        if record.is_file():
+            kept = [entry for entry in recent_workspaces(spec) if not deleted(entry["path"])]
+            record.write_text(json.dumps(kept, indent=1) + "\n")
     except OSError as exc:  # state is a convenience — a delete must never fail on it
         logger.debug(f"could not take {path} off the workspaces opened: {exc}")
 

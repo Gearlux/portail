@@ -255,7 +255,9 @@ apart from the command line's (its checks, its options, its registry entry).
   time, twenty kept, a file once; `recent_workspaces` leaves out what is gone). `GET /api/recent` answers the list.
 - An app that deletes a workspace takes it off the list (`forget_recent(spec, path)`: the file, or every workspace
   inside a folder). Leaving out what is gone only HIDES an entry while it is gone: a project deleted and made again
-  under its name was listed with the deleted one's time, never having been opened.
+  under its name was listed with the deleted one's time, never having been opened. The workspace served last is
+  forgotten the same way (`<state>/last-workspace` removed, so a bare restart serves an empty workspace): it named the
+  deleted file, and a bare restart served the new project made at its path.
 - `POST /api/open {path}` answers `Server.opening(path)` FIRST, then launches `python -m <cli_module> restart <path>
   --port <this port> --background` through the launcher ↻ uses (`_launch_restart`, §9).
 - A path that is not whole, names nothing, or is the workspace shown is refused. A workspace another server already

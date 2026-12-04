@@ -106,7 +106,8 @@ Every workspace file a command serves is put at the head of `recent-workspaces.j
 path and when it was opened, the last twenty, a file once. `serving.recent_workspaces(spec)` reads it, leaving out a
 workspace that is no longer on disk. An app that deletes a workspace calls `serving.forget_recent(spec, path)` for each
 path it deletes — a folder takes every workspace inside it off the list too — so a file made again at that path is not
-listed as opened.
+listed as opened. When the workspace deleted was the one served last, `last-workspace` is forgotten too: a bare
+`<name> restart` then serves an empty workspace, as on a first run, never a file made again at that path.
 
 The page lists them with `Portail.mountRecent(element)`, opens one with `Portail.open(path)`, and opens a new empty
 workspace — what a bare `<name>` serves — with `Portail.openEmpty()`:

@@ -27,8 +27,9 @@ All notable changes to this project are documented here. The format follows
   program is kept and nothing is asked
   ([docs/serving.md](https://github.com/Gearlux/portail/blob/main/docs/serving.md#the-workspaces-opened-before)).
 - **A deleted workspace leaves the list**: `serving.forget_recent(spec, path)` takes a workspace an app deletes off
-  `recent-workspaces.json` — for a folder, every workspace inside it. A workspace made again at a deleted one's path
-  was listed as opened before
+  `recent-workspaces.json` — for a folder, every workspace inside it — and, when it was served last, a bare `restart`
+  serves an empty workspace. A workspace made again at a deleted one's path was listed as opened before, and served
+  by a bare `restart`
   ([docs/serving.md](https://github.com/Gearlux/portail/blob/main/docs/serving.md#the-workspaces-opened-before)).
 - **A new empty workspace, opened from the page**: `Portail.openEmpty()` (`POST /api/open {"empty": true}`) serves
   what a bare `<name>` serves in place of the workspace shown, through `<name> restart --empty --port <its port>

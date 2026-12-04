@@ -121,7 +121,8 @@ class TestTheList:
 
 class TestAWorkspaceDeleted:
     """An app that deletes a workspace takes it off the list (``forget_recent``): a file that is gone is only left out
-    while it is gone, so a file made again at its path would be listed as opened."""
+    while it is gone, so a file made again at its path would be listed as opened — and, had it been served last, served
+    by a bare restart."""
 
     def test_a_forgotten_file_leaves_the_list(self, tmp_path: Path) -> None:
         one, two = _file(tmp_path, "one.yaml"), _file(tmp_path, "two.yaml")
@@ -151,6 +152,30 @@ class TestAWorkspaceDeleted:
     def test_nothing_listed_yet_writes_no_list(self, state: Path, tmp_path: Path) -> None:
         serving.forget_recent(DEMO_SPEC, _file(tmp_path, "one.yaml"))
         assert not (state / "recent-workspaces.json").exists()
+
+    def test_a_forgotten_file_served_last_is_not_what_a_bare_restart_serves(self, tmp_path: Path) -> None:
+        one = _file(tmp_path, "alpha.yaml")
+        serving.remember(DEMO_SPEC, f"file:{one}")
+        Path(one).unlink()
+        serving.forget_recent(DEMO_SPEC, one)
+        _file(tmp_path, "alpha.yaml")  # a new workspace of the same name, never served
+        assert serving.last_spec(DEMO_SPEC) == "", "a bare restart serves an empty workspace, as on a first run"
+
+    def test_a_workspace_served_last_inside_a_forgotten_folder_is_forgotten_too(self, tmp_path: Path) -> None:
+        (tmp_path / "lab" / "projects").mkdir(parents=True)
+        serving.remember(DEMO_SPEC, f"file:{_file(tmp_path / 'lab' / 'projects', 'alpha.yaml')}")
+        serving.forget_recent(DEMO_SPEC, tmp_path / "lab")
+        assert serving.last_spec(DEMO_SPEC) == ""
+
+    def test_what_was_served_last_stays_when_it_is_not_forgotten(self, tmp_path: Path) -> None:
+        one, two = _file(tmp_path, "one.yaml"), _file(tmp_path, "two.yaml")
+        serving.remember(DEMO_SPEC, f"file:{one}")
+        serving.remember(DEMO_SPEC, f"file:{two}")
+        serving.forget_recent(DEMO_SPEC, one)
+        assert serving.last_spec(DEMO_SPEC) == f"file:{two}"
+        serving.remember(DEMO_SPEC, "type:detection")
+        serving.forget_recent(DEMO_SPEC, tmp_path)
+        assert serving.last_spec(DEMO_SPEC) == "type:detection"
 
 
 class TestTheRoutes:
