@@ -4,8 +4,8 @@ An app's MCP server (stdio, spawned by the MCP client) is a CLIENT of the app al
 person dropped, edited and is looking at lives only in that process, so the tools relay to its HTTP API rather than
 rebuilding a workspace. portail holds the parts that do not depend on what the workspace holds:
 
-* :class:`LLMSafeMCPServer` — an ``MCPServer`` that advertises every tool schema in the subset LLM function-calling
-  APIs accept, and tools ONLY; :func:`make_server` builds one for an :class:`~portail.spec.AppSpec`;
+* :func:`make_server` — the app's server for an :class:`~portail.spec.AppSpec`: a ``liquifai.mcp.LLMSafeMCPServer``,
+  which advertises every tool schema in the subset LLM function-calling APIs accept, and tools ONLY;
 * :class:`ServerChoice` — WHICH running server a call talks to: a tool's ``port`` argument names one, else the one
   this connection chose earlier is kept until it dies, else the client's user is ASKED — through the SDK's
   ``Resolve``/``Elicit`` resolvers, so the question rides whichever protocol the client speaks. A client that cannot
@@ -29,13 +29,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, Callable, Dict, List, Literal, Optional, Union
 
-import mcp.types as mcp_types
-from confluid import sanitize_schema
+from liquifai.mcp import LLMSafeMCPServer
 from loggair import get_logger
 from mcp.server.elicitation import AcceptedElicitation, ElicitationResult
-from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.resolve import Elicit, Resolve
-from mcp.types import Tool as MCPTool
 from pydantic import BaseModel, Field, create_model
 
 from portail.errors import PortailError
@@ -61,46 +59,6 @@ _CONNECT_FIELD = "connect"
 
 class RelayError(PortailError, RuntimeError):
     """A tool could not get its answer from a served workspace — reported in-band, never raised out of a tool."""
-
-
-class LLMSafeMCPServer(MCPServer):
-    """An ``MCPServer`` that advertises every tool schema in the subset LLM function-calling APIs accept
-    (``confluid.sanitize_schema``), and advertises tools ONLY.
-
-    A strict client (an OpenAPI-3.0 function-calling subset with no ``$ref``) can call every tool the moment one
-    grows a structured argument. Only the ADVERTISED schema is rewritten; real calls are still validated against the
-    original argument model.
-
-    It also drops the request handlers a tools-only server never implements, so the capabilities it announces match
-    reality: the SDK advertises resources and prompts unconditionally, which baits LLM clients into
-    ``resources/list``, and some models read the empty answer as "server not connected".
-    """
-
-    _UNIMPLEMENTED_REQUESTS = (
-        mcp_types.ListResourcesRequest,
-        mcp_types.ListResourceTemplatesRequest,
-        mcp_types.ReadResourceRequest,
-        mcp_types.SubscribeRequest,
-        mcp_types.UnsubscribeRequest,
-        mcp_types.ListPromptsRequest,
-        mcp_types.GetPromptRequest,
-    )
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-        # The low-level registry is keyed by METHOD NAME ("resources/list"); derive it from each request model's own
-        # `method` default so the tuple above is the one source.
-        for request_type in self._UNIMPLEMENTED_REQUESTS:
-            method = request_type.model_fields["method"].default
-            self._lowlevel_server._request_handlers.pop(method, None)
-
-    async def list_tools(self) -> List[MCPTool]:
-        tools = await super().list_tools()
-        for tool in tools:
-            tool.input_schema = sanitize_schema(tool.input_schema)
-            if tool.output_schema is not None:
-                tool.output_schema = sanitize_schema(tool.output_schema)
-        return tools
 
 
 def make_server(spec: AppSpec, instructions: str) -> LLMSafeMCPServer:
@@ -388,7 +346,6 @@ class ServerChoice:
 __all__ = [
     "ALWAYS",
     "DEFAULT_TIMEOUT",
-    "LLMSafeMCPServer",
     "PREFERENCES_FILE",
     "RelayError",
     "ServerChoice",

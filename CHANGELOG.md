@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **The MCP server class is liquifai's**: `portail.mcp.LLMSafeMCPServer` is gone; import it from `liquifai.mcp`.
+  `make_server` builds the same server as before. The `mcp` extra is now `liquifai[mcp]>=0.5.0`, which brings the
+  MCP SDK.
+
 ### Added
 - **`portail list`: every installed app's running servers** (`portail.cli.list_apps`, the `portail` command): an app
   names its `AppSpec` under the `portail.apps` entry points, and each is asked as its own `<name> list` asks — one

@@ -26,9 +26,9 @@ classifiers = [
 # confluid 0.5.0, liquifai 0.4.0 and loggair 0.3.0: the suite passed (556, 95 skipped).
 dependencies = [
     # 0.3.0 is the floor for `strict_flags=True` and the declared `short=` options every lifecycle command carries.
-    "liquifai>=0.4.0",
+    # 0.5.0 is the floor for `liquifai.mcp` (the `mcp` extra below).
+    "liquifai>=0.5.0",
     "loggair>=0.3.0",
-    # The MCP base hands every tool schema to `confluid.sanitize_schema`.
     "confluid>=0.5.0",
     # Imported at MODULE scope by portail.web: the shell is a Flask app.
     "flask>=3.0",
@@ -40,7 +40,7 @@ requires-python = ">=3.12"
 [project.optional-dependencies]
 # The MCP server base (portail.mcp). SDK 2.x: mcp.server.mcpserver.MCPServer — the 1.x module path does not exist
 # in 2.x and vice versa, hence the floor.
-mcp = ["mcp>=2.0"]
+mcp = ["liquifai[mcp]>=0.5.0"]
 dev = [
     "mcp>=2.0",
     "black>=24.0.0,<25.0.0",

@@ -12,8 +12,8 @@ Install the extra: `pip install 'portail[mcp]'` (MCP Python SDK 2.x). Nothing el
 
 | piece | what it does |
 | --- | --- |
-| `make_server(spec, instructions)` | an `LLMSafeMCPServer` named after the app |
-| `LLMSafeMCPServer` | advertises every tool schema in the subset LLM function-calling APIs accept (no `$ref`, `const`, `additionalProperties`, …) and **tools only** — no phantom resources or prompts |
+| `make_server(spec, instructions)` | a `liquifai.mcp.LLMSafeMCPServer` named after the app |
+| `liquifai.mcp.LLMSafeMCPServer` | advertises every tool schema in the subset LLM function-calling APIs accept (no `$ref`, `const`, `additionalProperties`, …) and **tools only** — no phantom resources or prompts |
 | `ServerChoice(spec, start_hint=..., timeout=120.0)` | which running server of the app a call talks to, and the relay to it |
 | `choice.resolve` | the marker of a tool's target parameter: `Annotated[Target, choice.resolve]` |
 | `choice.call(target, method, path, body=None)` | one JSON request to the settled server; every failure comes back **in-band** as `{"error": "..."}` |

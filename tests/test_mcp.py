@@ -21,13 +21,14 @@ from pathlib import Path
 from typing import Annotated, Any, Dict, Iterator, List, Optional
 
 import pytest
+from liquifai.mcp import LLMSafeMCPServer
 from mcp.client import Client
 from mcp.server.lowlevel.server import NotificationOptions
 from mcp.types import ElicitRequestParams, ElicitResult, Implementation
 from pydantic import BaseModel
 
 import portail.mcp as base
-from portail.mcp import LLMSafeMCPServer, RelayError, ServerChoice, Target, make_server, query_string
+from portail.mcp import RelayError, ServerChoice, Target, make_server, query_string
 from portail.spec import AppSpec
 
 # Keywords the Gemini / OpenAPI-3.0 function-calling subset rejects.
@@ -214,7 +215,7 @@ class TestTheServerShape:
         import tomllib
 
         data = tomllib.loads((Path(__file__).resolve().parents[1] / "pyproject.toml").read_text())
-        assert any(dep.startswith("mcp>=2") for dep in data["project"]["optional-dependencies"]["mcp"])
+        assert data["project"]["optional-dependencies"]["mcp"] == ["liquifai[mcp]>=0.5.0"]  # which brings mcp>=2.0
 
 
 class TestWhenNoServerIsRunning:

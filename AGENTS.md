@@ -24,7 +24,7 @@ Depends on liquifai, loggair, confluid, flask and pyyaml; the MCP SDK only behin
 | `web/static/` | vanilla JS, no build step: `shell.js`, `server-events.js`, `layout.js`, `columns.js`, `payloads.js`, `slices.js`, `sort.js`, `tags.js` |
 | `layout` | `checked_layout`, the layout's shape rule on the server |
 | `jobs` | `Job`, `Jobs`: background work with its progress and a stop |
-| `mcp` | `LLMSafeMCPServer`, `ServerChoice`, `Target`: the MCP server base |
+| `mcp` | `make_server`, `ServerChoice`, `Target`: the MCP server base (the server class is `liquifai.mcp.LLMSafeMCPServer`) |
 | `query` | the filter language, `checked_slices`, `random_seed`, `shuffled` |
 | `protocols` | `Extent`, `Canvas`, `Recording`, `Recordings`, `Opener` |
 

@@ -217,13 +217,14 @@ their own. A state folder that cannot be written loses the "always", never the c
 and the SDK advertises resources and prompts unconditionally, which baits clients into `resources/list` and makes some
 models report the server as not connected.
 
-**Decision.** `LLMSafeMCPServer` (MCP SDK 2.x `mcp.server.mcpserver.MCPServer`) runs every advertised
+**Decision.** `liquifai.mcp.LLMSafeMCPServer` (MCP SDK 2.x `mcp.server.mcpserver.MCPServer`), which `make_server`
+builds, runs every advertised
 `input_schema` / `output_schema` through `confluid.sanitize_schema`, and drops the unimplemented request handlers,
 deriving each method name from `request_type.model_fields["method"].default` so the tuple of request types is the one
 source.
 
-**Consequences.** Real calls are still validated against the original argument model. The subclass is one of several
-copies in the workspace's MCP servers; hoisting it into liquifai is tracked in `TASKS.md`.
+**Consequences.** Real calls are still validated against the original argument model. The class is liquifai's
+(2026-12-04); portail holds no copy, and its `mcp` extra is `liquifai[mcp]`.
 
 ## 16. `mcp` is an optional extra
 
