@@ -56,7 +56,7 @@ class Fleet:
         monkeypatch.setattr(serving, "meta_at", self._meta)
         monkeypatch.setattr(serving, "stop_port", self._stop)
 
-    def _meta(self, host: str, port: int) -> Optional[Dict[str, Any]]:
+    def _meta(self, host: str, port: int, timeout: float = 1.0) -> Optional[Dict[str, Any]]:
         info = self.alive.get(port)
         return None if info is None else meta(**info)
 
@@ -99,7 +99,7 @@ class Machine:
         monkeypatch.setattr(serving.subprocess, "run", self._run)
         monkeypatch.setattr(serving.os, "kill", self._kill)
 
-    def _meta(self, host: str, port: int) -> Optional[Dict[str, Any]]:
+    def _meta(self, host: str, port: int, timeout: float = 1.0) -> Optional[Dict[str, Any]]:
         info = self.servers.get(port)
         if info is None or not any(pid in self.alive for pid in self.listeners.get(port, [])):
             return None

@@ -26,15 +26,30 @@ of a port compares identities; a listener that does not answer as the app is ref
 **Consequences.** A server too wedged to answer its status check is refused like a foreign program, and is ended with
 `kill`. Do not bring back an identity-less SIGTERM to cover it. Pins: `tests/test_stop_choice.py`.
 
+**Update 2026-12-03 — a busy server is asked again before it is pruned.** Measured: an editor of an app on this seam,
+on a machine running a test suite on eight workers, answered `/api/meta` later than the one-second probe; discovery
+left it out and pruned its registry entry. That app's `stop <port>` still stopped it (the port's own fallback), but
+had asked the editors found BEFORE the stop what they held unsaved, so it never said where the work was kept. Now a
+REGISTERED port that is still taken (`port_in_use`) and gives no answer in a second is asked once more, for up to
+`_BUSY_PROBE_SECONDS` (10 s), and is pruned only when that ask too gets no answer as the app. A port nothing listens on
+is still pruned at once, and an unregistered candidate (the default port) is never asked twice: the wait is paid only
+for a server the registry says was started. Pins: `tests/test_stop_choice.py::TestDiscovery`.
+
 ## 3. A stop signals only the pids LISTENING on the ports it stops
 
 **Context.** Measured: a stop that believed it ended the last server swept every process of the app's MCP server
 found by command line — the user's other sessions lost their tools. And a hung `lsof` read as "nothing listens"
 reported a running server as stopped.
 **Decision.** `pids_listening` asks `ss` first and `lsof` as the fallback; neither answering is an error, never an
-empty port. `stop_port` sends SIGTERM to those pids, SIGKILL after five seconds. Nothing is ever found by `ps`.
+empty port. `stop_port` sends SIGTERM to those pids, SIGKILL after `_STOP_WAIT_SECONDS` (30 s). Nothing is ever
+found by `ps`.
 **Consequences.** A process that binds no port outlives every stop; its life is whoever started it. Pins:
 `tests/test_pids_listening.py`, `tests/test_stop_choice.py::TestAStopSignalsOnlyTheServersItStops`.
+
+**Update 2026-12-03: the wait before SIGKILL is 30 s, not 5 s.** Measured: on a machine with a load average of 28 on
+12 cores, an app's `restart <port>` SIGKILLed its server (exit -9) while that server was still keeping its unsaved work
+on the way out — the 5 s had passed. A server that exits sooner ends the wait at once (it is polled every 0.2 s), so
+only a server that ignores SIGTERM pays the longer wait. Pin: `tests/test_stop_choice.py::TestTheSignalsAStopSends`.
 
 ## 4. A new workspace finds its own port, a saved one does not
 
@@ -91,6 +106,11 @@ falling back to a dedicated worker when the shared one never opened while the pa
 embedded browser pane keeps shared workers off the network). A drop with no word shows "not answering" after three
 seconds, hidden when the stream answers again.
 **Consequences.** A kill -9 cannot tell anything. Pins: `tests/test_pages_told_when_leaving.py`.
+
+The same stream carries an APP's own word: `publish(app, name, data)` (`portail.web.pages`) sends `event: app`
+`{name, data}` to every open page, and the shell hands `data` to every `Portail.onServer(name, fn)`. The worker passes
+it on and keeps none of it for a tab that connects later: an event says something changed, never what a page must
+hold, so a page that missed one reads the state again. Pins: `tests/test_app_events.py`.
 
 ## 9. ⏻ is the stop's own signal; ↻ is the restart command, launched
 

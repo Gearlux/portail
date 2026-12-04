@@ -6,6 +6,8 @@
 //   {type: "open", pid}      the stream answers (again) — the server with this process id is up
 //   {type: "lost"}           the stream dropped without a word; the browser tries again every second
 //   {type: "leaving", why, pid, kept_in, kept_until}   the server said it is going; the stream is closed
+//   {type: "app", name, data}   the app's own word (pages.py `publish`): handed on as it comes, never kept for a tab
+//                               that connects later — it says something changed, and that tab reads it fresh anyway
 // A browser without SharedWorker — or whose shared workers cannot reach the network — runs this same script as a
 // dedicated Worker, one per tab (shell.js `Portail.listenToServer`).
 //
@@ -22,9 +24,14 @@ function tell(message) {
   for (const port of ports) port.postMessage(message);
 }
 
+function pass(message) {
+  for (const port of ports) port.postMessage(message);
+}
+
 function listen() {
   source = new EventSource(EVENTS);
   source.addEventListener("hello", (e) => tell({ type: "open", ...JSON.parse(e.data) }));
+  source.addEventListener("app", (e) => pass({ type: "app", ...JSON.parse(e.data) }));
   source.addEventListener("leaving", (e) => {
     tell({ type: "leaving", ...JSON.parse(e.data) });
     source.close();

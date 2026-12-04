@@ -88,6 +88,76 @@ class TestDiscovery:
         assert serving.running_servers(lifecycle.spec) == []
         assert not (state / "servers" / "9002.json").exists()
 
+    def test_a_registered_server_too_busy_to_answer_in_a_second_is_listed_and_kept(
+        self, state: Path, monkeypatch: Any
+    ) -> None:
+        """Measured before: an editor answering ``/api/meta`` 1.5 s late (a loaded machine) was left out of discovery
+        and its entry pruned — its app's ``stop <port>`` still stopped it, by the port, but never learnt it had
+        held unsaved work, and said nothing about where that work was kept."""
+        import http.server
+        import json
+        import threading
+        import time
+        import urllib.request
+
+        class Slow(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802 - the handler's own name
+                time.sleep(1.5)
+                body = json.dumps({"app": "demoapp", "workspace": {"path": "/busy.yaml"}}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args: Any) -> None:
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+        port = int(server.server_address[1])
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            register(state, port)
+            monkeypatch.setattr(serving, "_urlopen", urllib.request.urlopen)
+            listed = [server["port"] for server in serving.running_servers(lifecycle.spec)]
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
+        assert listed == [port]
+        assert (state / "servers" / f"{port}.json").is_file()
+
+    @pytest.mark.parametrize("second", [None, {"app": "otherapp"}], ids=["no answer", "another app"])
+    def test_a_registered_port_held_by_what_never_answers_as_the_app_is_pruned_after_the_second_ask(
+        self, state: Path, monkeypatch: Any, second: Optional[Dict[str, Any]]
+    ) -> None:
+        register(state, 9006)
+        asked: List[float] = []
+
+        def meta_at(host: str, port: int, timeout: float = 1.0) -> Optional[Dict[str, Any]]:
+            if port != 9006:  # the default port, probed too: nothing there
+                return None
+            asked.append(timeout)
+            return None if len(asked) == 1 else second
+
+        monkeypatch.setattr(serving, "meta_at", meta_at)
+        monkeypatch.setattr(serving, "port_in_use", lambda host, port: port == 9006)
+        assert serving.running_servers(lifecycle.spec) == []
+        assert asked == [1.0, serving._BUSY_PROBE_SECONDS], "the first ask, then the patient one"
+        assert not (state / "servers" / "9006.json").exists()
+
+    def test_a_registered_port_nothing_listens_on_is_asked_once(self, state: Path, monkeypatch: Any) -> None:
+        register(state, 9007)
+        asked: List[float] = []
+        monkeypatch.setattr(
+            serving, "meta_at", lambda host, port, timeout=1.0: asked.append(timeout)  # type: ignore[func-returns-value]
+        )
+        monkeypatch.setattr(serving, "port_in_use", lambda host, port: False)
+        assert serving.running_servers(lifecycle.spec) == []
+        assert asked == [1.0, 1.0], "the registered port and the default one, each asked once"
+        assert not (state / "servers" / "9007.json").exists()
+
     def test_an_unreadable_registry_entry_is_pruned(self, state: Path, monkeypatch: Any) -> None:
         (state / "servers").mkdir(parents=True)
         (state / "servers" / "9003.json").write_text("{not json")
@@ -439,14 +509,15 @@ class TestAStopSignalsOnlyTheServersItStops:
 
 
 class TestTheSignalsAStopSends:
-    """What ``stop_port`` sends the listeners it found: SIGTERM, a wait of up to five seconds, then SIGKILL for a
-    listener still alive — and a listener that exited between ``lsof`` and the signal is no error. The clock is a
-    stand-in, so the five seconds pass at once."""
+    """What ``stop_port`` sends the listeners it found: SIGTERM, a wait of up to ``_STOP_WAIT_SECONDS`` (30 s), then
+    SIGKILL for a listener still alive — and a listener that exited between ``lsof`` and the signal is no error. The
+    clock is a stand-in, so the wait passes at once."""
 
     @staticmethod
     def _clock(monkeypatch: Any) -> List[float]:
         waits: List[float] = []
-        clock = SimpleNamespace(monotonic=lambda: 6.0 if waits else 0.0, sleep=waits.append)
+        past = serving._STOP_WAIT_SECONDS + 1.0
+        clock = SimpleNamespace(monotonic=lambda: past if waits else 0.0, sleep=waits.append)
         monkeypatch.setattr(serving, "time", clock)
         return waits
 
@@ -460,6 +531,26 @@ class TestTheSignalsAStopSends:
         assert machine.signalled == [(81960, signal.SIGTERM), (81960, signal.SIGKILL)]
         assert waits == [0.2], "it waited before escalating"
         assert 81960 not in machine.alive
+        assert capsys.readouterr().out == "demoapp (/home/me/a.workspace.yaml): stopped pid 81960 (port 8196)\n"
+
+    def test_a_listener_still_keeping_its_work_after_five_seconds_is_not_killed(
+        self, state: Path, monkeypatch: Any, capsys: Any
+    ) -> None:
+        """Measured: on a loaded machine a server still keeping its unsaved work 5 s after SIGTERM was SIGKILLed
+        (exit -9). One that exits 6 s after the signal ends the wait then — no SIGKILL."""
+        register(state, 8196, path="/home/me/a.workspace.yaml")
+        machine = Machine(monkeypatch, {8196: {"path": "/home/me/a.workspace.yaml"}}, ignores_term=[81960])
+        now = [0.0]
+
+        def sleep(seconds: float) -> None:
+            now[0] += seconds
+            if now[0] >= 6.0:
+                machine.alive.discard(81960)  # done keeping its work: it exits
+
+        monkeypatch.setattr(serving, "time", SimpleNamespace(monotonic=lambda: now[0], sleep=sleep))
+        lifecycle.stop("8196")
+        assert machine.signalled == [(81960, signal.SIGTERM)], "it was waited for, never killed"
+        assert 6.0 <= now[0] < 6.5, "the wait ended as it exited"
         assert capsys.readouterr().out == "demoapp (/home/me/a.workspace.yaml): stopped pid 81960 (port 8196)\n"
 
     def test_a_listener_gone_before_the_signal_is_no_error(self, state: Path, monkeypatch: Any, capsys: Any) -> None:

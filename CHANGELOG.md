@@ -11,6 +11,9 @@ All notable changes to this project are documented here. The format follows
   names its `AppSpec` under the `portail.apps` entry points, and each is asked as its own `<name> list` asks — one
   line per server with the app's name in front, `not running` for an app with none
   ([docs/serving.md](https://github.com/Gearlux/portail/blob/main/docs/serving.md#listing)).
+- **An app tells its pages that something changed**: `publish(app, name, data)` (`portail.web.pages`) sends an app's
+  event down the stream every page already holds, and `Portail.onServer(name, fn)` hears it in every tab
+  ([docs/architecture.md](https://github.com/Gearlux/portail/blob/main/docs/architecture.md)).
 - **Tags beside a list's records** (`portail/tags.js`): `Portail.tagRow` draws a thing's tags as chips with `+ tag`
   (the tags in use offered while typing), `Portail.tagMenu` a `tags ▾` menu whose `+` and `−` write `tags has <word>`
   and `tags != <word>` into the page's filter (`Portail.tagTerms`). Both keep nothing themselves
@@ -30,6 +33,17 @@ All notable changes to this project are documented here. The format follows
   `shuffled`): an entry per key with ↓ ↑ random beside it. A sort is `[-]<key>`, or `?<seed>` for a random order:
   each item placed by a hash of the seed and its id, so the pages and a reload keep the order, and a filter keeps the
   order of what it keeps ([docs/query.md](https://github.com/Gearlux/portail/blob/main/docs/query.md#the-sort)).
+
+### Fixed
+- **`open` of a workspace already served on another port answers from that port** instead of starting a second
+  server: the already-running check probed only the port the workspace would take, so a workspace moved by
+  `--auto-port` was served twice.
+- **A stop no longer kills a server that is still keeping its unsaved work**: `stop` and `restart` wait up to 30 s
+  (was 5 s) for the server they signalled before SIGKILL. On a loaded machine a server took longer than 5 s to keep
+  what it held and was killed mid-write; a server that exits sooner still ends the wait at once.
+- **A server too busy to answer in a second is still found.** `list`, `stop` and `restart` left out a server that
+  answered its status check late (a loaded machine) and forgot it from then on; a registered server whose port is
+  still taken is now asked once more, for up to ten seconds, before it is counted gone.
 
 ## [0.1.0a3] — 2026-11-28
 

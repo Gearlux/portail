@@ -2,13 +2,13 @@
 
 - :func:`mount_shell` adds the shell's routes to an app's own Flask app; :func:`create_shell` is a Flask app holding
   only the shell (what a server without an app of its own serves);
-- :mod:`portail.web.pages` is the server's one word to its pages, ``leaving``;
+- :mod:`portail.web.pages` is the server's word to its pages: ``leaving``, and an app's own events (``publish``);
 - ``portail/web/static/`` holds the page side, vanilla JavaScript with no build step: ``shell.js`` (the
   ``Portail`` namespace), ``layout.js`` (``Portail.layout``, the panes' layout), ``shell.css``, ``server-events.js``
   (the shared worker) and a minimal ``index.html``.
 """
 
-from portail.web.pages import PageChannel, channel_of, mount_pages, tell_pages_leaving
+from portail.web.pages import PageChannel, channel_of, mount_pages, publish, tell_pages_leaving
 from portail.web.shell import STATIC, create_shell, mount_shell, server_of
 
 __all__ = [
@@ -18,6 +18,7 @@ __all__ = [
     "create_shell",
     "mount_pages",
     "mount_shell",
+    "publish",
     "server_of",
     "tell_pages_leaving",
 ]

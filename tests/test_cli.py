@@ -282,6 +282,51 @@ class TestAlreadyRunning:
         assert f"http://127.0.0.1:{D}" in capsys.readouterr().out
 
 
+class TestTheServerOfTheFile:
+    """A file already served on ANOTHER port (an earlier ``--auto-port``) is answered from that port, never served
+    twice: the already-running check probes the address the file would take, so ``open`` takes the server's first."""
+
+    @staticmethod
+    def _running(monkeypatch: Any, path: str, port: int) -> List[Dict[str, Any]]:
+        server = {"host": "127.0.0.1", "port": port, "identity": path, "label": path}
+        monkeypatch.setattr(serving, "running_servers", lambda spec: [server])
+        return [server]
+
+    def test_a_file_served_on_another_port_is_opened_there(self, tmp_path: Path, monkeypatch: Any) -> None:
+        target = tmp_path / "w.yaml"
+        target.write_text("workspace: {title: mine}\n")
+        self._running(monkeypatch, str(target.resolve()), D + 1)
+        served = serves(monkeypatch)
+        run([str(target)], monkeypatch)
+        (opened,) = served
+        assert opened.port == D + 1
+
+    def test_another_file_keeps_its_own_port(self, tmp_path: Path, monkeypatch: Any) -> None:
+        target = tmp_path / "w.yaml"
+        target.write_text("workspace: {title: mine}\n")
+        self._running(monkeypatch, str(tmp_path / "other.yaml"), D + 1)
+        served = serves(monkeypatch)
+        run([str(target)], monkeypatch)
+        (opened,) = served
+        assert opened.port == D
+
+    def test_a_port_named_wins(self, tmp_path: Path, monkeypatch: Any) -> None:
+        target = tmp_path / "w.yaml"
+        target.write_text("workspace: {title: mine}\n")
+        self._running(monkeypatch, str(target.resolve()), D + 1)
+        served = serves(monkeypatch)
+        run([str(target), "--port", str(D + 5)], monkeypatch)
+        (opened,) = served
+        assert opened.port == D + 5
+
+    def test_an_empty_workspace_is_never_joined(self, monkeypatch: Any) -> None:
+        self._running(monkeypatch, "", D + 1)
+        served = serves(monkeypatch)
+        run([], monkeypatch)
+        (opened,) = served
+        assert opened.port == D
+
+
 def test_list_prints_every_running_server_lowest_port_first(monkeypatch: Any, capsys: Any) -> None:
     servers: List[Dict[str, Any]] = [
         {"host": "127.0.0.1", "port": 8787, "label": "/home/me/first.workspace.yaml"},

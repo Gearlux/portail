@@ -180,8 +180,22 @@
     try { return (await fetch(Portail.url("api/meta"), { cache: "no-store" })).ok; } catch (e) { return false; }
   };
 
+  // The app's own events (pages.py `publish`): `Portail.onServer("run-changed", (data) => …)` calls `fn` with what
+  // each one carries, as it comes; a handler that throws is logged and the others still run.
+  Portail.serverHandlers = new Map();
+  Portail.onServer = (name, fn) => {
+    if (!Portail.serverHandlers.has(name)) Portail.serverHandlers.set(name, []);
+    Portail.serverHandlers.get(name).push(fn);
+  };
+
   Portail.heardFromServer = (said) => {
     if (Portail.leaving || !said) return;
+    if (said.type === "app") {
+      for (const fn of Portail.serverHandlers.get(said.name) || []) {
+        try { fn(said.data || {}); } catch (e) { console.error(`${Portail.name()}: a handler of ${said.name} failed:`, e); }
+      }
+      return;
+    }
     if (said.type === "open") {
       Portail.serverListening = true;
       clearTimeout(Portail.lostTimer);

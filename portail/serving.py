@@ -69,8 +69,14 @@ _BACKGROUND_WAIT_SECONDS = 30.0
 #: How much of a dead background child's output rides in the error — the tail, where the cause is.
 _BACKGROUND_TAIL_LINES = 15
 
-#: How long a stop waits for the listeners it signalled before it sends SIGKILL (seconds).
-_STOP_WAIT_SECONDS = 5.0
+#: How long discovery waits for a REGISTERED server whose port is still taken but that did not answer the first
+#: one-second probe — a server busy importing or building — before it counts it gone and prunes its entry (seconds).
+_BUSY_PROBE_SECONDS = 10.0
+
+#: How long a stop waits for the listeners it signalled before it sends SIGKILL (seconds). A server keeps what it holds
+#: unsaved as it leaves, and on a loaded machine that took longer than the 5 s this once was: the SIGKILL ended it
+#: mid-write. A server that exits sooner ends the wait sooner; only one that ignores SIGTERM waits it out.
+_STOP_WAIT_SECONDS = 30.0
 
 #: The environment words (``AppSpec.env``) a start hands to the child it starts.
 CONTINUE_FOLDER = "continue_folder"
@@ -197,10 +203,11 @@ def port_holder(port: int) -> str:
     return f" (pid {pid} {cmd})".rstrip() if pid else ""
 
 
-def meta_at(host: str, port: int) -> Optional[Dict[str, Any]]:
-    """The JSON object ``GET /api/meta`` answers on ``host:port`` — None when nothing answers one (within a second)."""
+def meta_at(host: str, port: int, timeout: float = 1.0) -> Optional[Dict[str, Any]]:
+    """The JSON object ``GET /api/meta`` answers on ``host:port`` — None when nothing answers one within ``timeout``
+    seconds."""
     try:
-        with _urlopen(f"http://{host}:{port}/api/meta", timeout=1.0) as response:
+        with _urlopen(f"http://{host}:{port}/api/meta", timeout=timeout) as response:
             body = json.loads(response.read().decode("utf-8"))
     except Exception:  # noqa: BLE001 - no answer, an error page, a non-JSON body: none of them is a server of ours
         return None
@@ -291,7 +298,9 @@ def running_servers(spec: AppSpec) -> List[Dict[str, Any]]:
 
     Candidates are the registry entries plus the DEFAULT port (a server started through the Python API never
     registers); each must answer as ``spec.name``, and identity comes from that LIVE answer — never the registry
-    copy. A registered port that no longer answers is a leftover and is pruned. Entries: :func:`server_entry`.
+    copy. A registered port that no longer answers is a leftover and is pruned — but one whose port is still taken is
+    asked once more, for up to :data:`_BUSY_PROBE_SECONDS`, before that: a server too busy to answer in a second is
+    still serving. Entries: :func:`server_entry`.
     """
     candidates: Dict[Tuple[str, int], Optional[Path]] = {}
     directory = servers_dir(spec)
@@ -306,6 +315,9 @@ def running_servers(spec: AppSpec) -> List[Dict[str, Any]]:
     servers = []
     for (host, port), registered in sorted(candidates.items(), key=lambda item: item[0][1]):
         meta = app_at(spec, host, port)
+        if meta is None and registered is not None and port_in_use(host, port):  # a live server, busy: ask it again
+            answer = meta_at(host, port, timeout=_BUSY_PROBE_SECONDS)
+            meta = answer if answer is not None and answer.get("app") == spec.name else None
         if meta is None:
             if registered is not None:
                 registered.unlink(missing_ok=True)
@@ -638,7 +650,7 @@ def _alive(pid: int) -> bool:
 
 
 def stop_port(name: str, port: int) -> str:
-    """SIGTERM whatever listens on the port (SIGKILL after 5 s), one report line.
+    """SIGTERM whatever listens on the port (SIGKILL after `_STOP_WAIT_SECONDS`, 30 s), one report line.
 
     The pids LISTENING on the port are the only processes a stop ever signals: a process that binds no port (an MCP
     server talking to the app, say) is never among them — its life belongs to whoever started it.
@@ -804,6 +816,22 @@ def apply_port(target: Union[Served, Address], port: Any) -> None:
     if not 1 <= number <= 65535:
         raise ServeError(f"--port takes a port number between 1 and 65535, got {number}")
     target.port = number
+
+
+def join_the_server_of(spec: AppSpec, target: Served) -> None:
+    """A workspace FILE already served is answered from where it is served: ``target`` takes that server's address.
+
+    The already-running check probes the address the workspace would take, its own port (measured: a folder served on
+    8191 after ``--auto-port`` was not seen by a second ``open``, which started a second server on 8192). Only the
+    address changes, so the serve that follows reports the running server as it reports one on its own port. Not for
+    an empty or a type workspace — opening one is asking for a new one — nor when ``--port`` named the port.
+    """
+    if not target.path:
+        return
+    identity = workspace_identity(target.path, "")
+    found = next((server for server in running_servers(spec) if server["identity"] == identity), None)
+    if found is not None:
+        target.host, target.port = found["host"], found["port"]
 
 
 def next_free_port(host: str, start: int) -> int:

@@ -15,6 +15,8 @@ app's own command (`AppSpec.name`).
 - The command prints nothing alarming when the app already answers on the address: it says
   `<name> is already running — serving …`, the URL alone on its line (so a terminal makes it clickable), and how to
   stop or restart it.
+- **A workspace already served is opened where it is served**, on whatever port it took (an earlier `--auto-port`
+  included): `open` answers with that server's address and starts no second one. `--port N` serves on N all the same.
 - **A saved workspace keeps its port.** When ANOTHER workspace of the app answers there, the command asks
   `… launch <it> on port N? [Y/n]` (Enter = yes); without a terminal it refuses and names `--auto-port`. A port held by
   a program that is not the app is one `Error:` line naming it — `--auto-port` goes around it.
@@ -59,8 +61,9 @@ and the other apps are still listed.
   a server moved by `--auto-port` included. A port names a server exactly as its workspace does; a file or type
   spelled like a number wins.
 - `<name> stop --all` stops every running server without asking — and with none answering says so and stops nothing.
-- A stop signals only the processes LISTENING on the ports of the servers it stops: SIGTERM, then SIGKILL after five
-  seconds. A process that binds no port (an MCP server of a client, say) is never touched.
+- A stop signals only the processes LISTENING on the ports of the servers it stops: SIGTERM, then SIGKILL after 30
+  seconds — a server that exits sooner ends the wait at once, so the wait is the time a slow server gets to keep its
+  unsaved work. A process that binds no port (an MCP server of a client, say) is never touched.
 - **A stop never ends something that is not the app.** When nothing the registry knows serves what was named, the stop
   asks the workspace's own port: a server of the app answering as that workspace is stopped; one serving something
   else is refused, naming both and the command that stops the one running; a listener that does not answer as the app

@@ -20,7 +20,7 @@ Depends on liquifai, loggair, confluid, flask and pyyaml; the MCP SDK only behin
 | `errors` | `PortailError` and the serving errors |
 | `serving` | discovery by identity, the registry, stop, the port conflict, `--background`, the browser, `Server` |
 | `cli` | `Lifecycle`, `add_lifecycle_commands`, `server_line`, `list_apps`, `main` |
-| `web` | `shell` (`/api/meta`, ⏻, ↻, `mount_shell`), `pages` (every open page told when its server goes) |
+| `web` | `shell` (`/api/meta`, ⏻, ↻, `mount_shell`), `pages` (every open page told when its server goes and what its app publishes) |
 | `web/static/` | vanilla JS, no build step: `shell.js`, `server-events.js`, `layout.js`, `columns.js`, `payloads.js`, `slices.js`, `sort.js`, `tags.js` |
 | `layout` | `checked_layout`, the layout's shape rule on the server |
 | `jobs` | `Job`, `Jobs`: background work with its progress and a stop |
@@ -75,6 +75,9 @@ Usage: [`docs/serving.md`](docs/serving.md).
   wording for `stop` and `restart <port>`), never SIGTERMed — with no identity to compare too (§2;
   `tests/test_stop_choice.py::TestAPortServingSomethingElseIsRefused`, `::TestAStopSignalsOnlyTheServersItStops`,
   `::TestRestartingAPortSomethingElseHolds`).
+- **A registered server whose port is still taken is asked again before it is pruned** (`_BUSY_PROBE_SECONDS`): the
+  one-second probe alone dropped a busy server from discovery. Never prune a registered entry on one late answer
+  (§2, update 2026-12-03; `tests/test_stop_choice.py::TestDiscovery`).
 - **Pids come from `ss`, else `lsof`, and only for the ports stopped** — never `ps`; a lookup no tool can make is an
   error, never "nothing listens" (§3; `tests/test_pids_listening.py`,
   `tests/test_stop_choice.py::TestARealProcessThatBindsNoPortOutlivesTheStop`).
