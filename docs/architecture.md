@@ -257,7 +257,13 @@ apart from the command line's (its checks, its options, its registry entry).
   --port <this port> --background` through the launcher ↻ uses (`_launch_restart`, §9).
 - A path that is not whole, names nothing, or is the workspace shown is refused. A workspace another server already
   shows answers that server's `url` and launches nothing, so one file is never served twice.
-- `Portail.mountRecent` draws the list and keeps nothing; the page decides where it is shown.
+- `POST /api/open {"empty": true}` answers `Server.opening_empty()` FIRST, then launches `python -m <cli_module>
+  restart --empty --port <this port> --background`: the restart stops the server on that port and serves
+  `open_empty()` there — a NEW empty workspace, what a bare `<name>` serves. A never-saved workspace it stops keeps its
+  work as every stop keeps it (§10); it is not the one served. A path asked with it, or a target named with
+  `--empty`, is refused.
+- `Portail.mountRecent` draws the list and keeps nothing; `Portail.open(path)` and `Portail.openEmpty()` ask first, as
+  ⏻ and ↻ do; the page decides where they are shown.
 
 **Consequences.** A file that exists but is no workspace is found only by the launched command: the server stays, and
 the page names the restart's log after its wait. Pins: `tests/test_recent_workspaces.py` (one with a real child
@@ -269,6 +275,8 @@ process).
 POST /api/open {"path": "/work/other.yaml"}
   -> python -m demoapp.cli restart /work/other.yaml --port 8710 --background
 POST /api/open {"path": "/work/shown-on-8712.yaml"}  -> that server's url, nothing launched
+POST /api/open {"empty": true}
+  -> python -m demoapp.cli restart --empty --port 8710 --background
 ```
 
 **What you may change.** How many files are kept, and where the page shows the list. Do not swap the served object

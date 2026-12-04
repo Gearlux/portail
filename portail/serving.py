@@ -1353,6 +1353,19 @@ class Server:
         self._refuse_an_exit_it_does_not_own()
         self._launch_restart(path, "--port", str(self.served.port))
 
+    def opening_empty(self) -> Dict[str, Union[int, str]]:
+        """What the page needs once it asked for a NEW empty workspace in place of the one shown — asked BEFORE
+        :meth:`open_serving_empty`: ``pid`` and ``log``, as :meth:`restarting` answers. Refused like
+        :meth:`stop_serving`."""
+        return self.restarting()
+
+    def open_serving_empty(self) -> None:
+        """Serve a new empty workspace — what a bare ``<name>`` serves — in place of this one: ``<name> restart --empty
+        --port <this port> --background``, launched as :meth:`open_serving` launches its own. Refused like
+        :meth:`stop_serving`."""
+        self._refuse_an_exit_it_does_not_own()
+        self._launch_restart("--empty", "--port", str(self.served.port))
+
     def _launch_restart(self, *target: str) -> None:
         log = log_dir() / restart_log(self.spec)
         if not log.parent.is_dir():

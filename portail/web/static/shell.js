@@ -256,6 +256,19 @@
     await Portail.awaitRestart(said, `opening ${Portail.fileName(said.path)}`);
   };
 
+  // Serve a NEW empty workspace — what a bare `<name>` serves — in place of the one shown (`api/open {empty: true}`):
+  // the server launches `<name> restart --empty --port <its port> --background`, and this tab reloads once that server
+  // answers.
+  Portail.openEmpty = async () => {
+    let said;
+    try {
+      if (!(await agreed("open a new workspace"))) return;
+      said = await Portail.postJson("api/open", { empty: true });
+    } catch (e) { Portail.toast(e.message.replace(/^\d+ /, ""), true); return; }
+    Portail.leaving = true;
+    await Portail.awaitRestart(said, "opening a new workspace");
+  };
+
   // A workspace's name in a list: its file without the folders and the extension.
   Portail.fileName = (path) => String(path).split(/[\\/]/).filter(Boolean).pop().replace(/\.[^.]+$/, "");
 

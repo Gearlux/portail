@@ -111,8 +111,9 @@ Usage: [`docs/serving.md`](docs/serving.md).
   `tests/test_restart_button.py`).
 - **Opening another workspace from the page is `<name> restart <path> --port <this port> --background` launched**
   (`POST /api/open`), never a swap inside the running process; a workspace another server shows answers that
-  server's address and launches nothing. Every workspace FILE served is listed by `remember` in
-  `recent-workspaces.json`; `Portail.mountRecent` draws the list and keeps nothing (§9a;
+  server's address and launches nothing. A new empty workspace is `<name> restart --empty --port <this port>
+  --background` (`{"empty": true}`), never a never-saved one continued. Every workspace FILE served is listed by
+  `remember` in `recent-workspaces.json`; `Portail.mountRecent` draws the list and keeps nothing (§9a;
   `tests/test_recent_workspaces.py`).
 - **A never-saved workspace is continued only through `Hooks.continued`;** the record is written by the process that
   binds; an emptied head ends the walk; a saved workspace's port is never taken by a stopped one unless `--port` names

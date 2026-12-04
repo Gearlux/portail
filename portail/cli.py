@@ -250,10 +250,15 @@ class Lifecycle:
         background: bool = False,
         browser: str = "never",
         options: Optional[Dict[str, str]] = None,
+        empty: bool = False,
     ) -> None:
         """``<name> restart [target]`` — stop the server and serve the workspace again (``options``: the app's own
-        serving options; none named → the ones the running server has)."""
+        serving options; none named → the ones the running server has). ``--empty``: serve a NEW empty workspace in
+        its place (:meth:`_restart_empty`)."""
         choice = serving.browser_choice(browser)
+        if empty:
+            self._restart_empty(target, port, background, choice)
+            return
         continuing = self._continuation(target)
         if continuing is not None:
             # How the person spelled this restart — a refusal names the same command with the flag that gets past it.
@@ -270,6 +275,25 @@ class Lifecycle:
         serving.remember_workspace(self.spec, resolved)
         same = (stopping.host, stopping.port) == (resolved.host, resolved.port)
         serving.stop_both(self.spec, stopping, restarting=same)
+        self.serve(resolved, background=background, browser=choice)
+
+    def _restart_empty(self, target: str, port: Any, background: bool, choice: BrowserChoice) -> None:
+        """``restart --empty [--port N]``: stop the server on N (the app's default port when none is named) and serve a
+        NEW empty workspace there — what a bare ``<name>`` serves. A never-saved workspace stopped this way keeps its
+        work as every stop keeps it; it is never the one served (a bare ``restart`` continues it later).
+
+        Raises:
+            ServeError: a workspace is named too — ``--empty`` serves none of them.
+        """
+        if target:
+            raise ServeError(
+                f"--empty serves a new empty workspace, not {target} — "
+                f"`{self.spec.name} restart --empty --port <port>` names where"
+            )
+        resolved = self.open_empty()
+        serving.apply_port(resolved, port)
+        serving.remember_workspace(self.spec, resolved)
+        serving.stop_both(self.spec, Address(resolved.host, resolved.port), restarting=True)
         self.serve(resolved, background=background, browser=choice)
 
     def list(self) -> None:
@@ -630,6 +654,8 @@ _RESTART_DOC = """Stop the server and serve the workspace again — the dev loop
         browser: Open the default browser on the address — ``never`` (default: the tab of the server stopped is
             usually still open); ``new``: once the restarted server answers; ``always``: also when a {name} already
             answers there.
+        empty: Serve a NEW empty workspace — what a bare ``{name}`` serves — in place of the server on ``--port``
+            (the default port when none is named); names no target.
     """
 
 _LIST_DOC = """List every running {name} server: its port, the workspace it serves and its URL.
@@ -720,8 +746,10 @@ def add_lifecycle_commands(
     if "stop" in wanted:
         app.command(name="stop", positionals=["workspace"])(stop)
 
-    def restart(target: str = "", port: int = 0, background: bool = False, browser: BrowserChoice = "never") -> None:
-        life.restart(target, port=port, background=background, browser=browser)
+    def restart(
+        target: str = "", port: int = 0, background: bool = False, browser: BrowserChoice = "never", empty: bool = False
+    ) -> None:
+        life.restart(target, port=port, background=background, browser=browser, empty=empty)
 
     restart.__doc__ = _RESTART_DOC.format(**words)
     if "restart" in wanted:

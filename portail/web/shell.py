@@ -11,6 +11,7 @@
 * ``GET /api/recent`` / ``POST /api/open`` — the workspace files served before (``{"recent": [{path, opened}]}``),
   and ``{"path"}`` served in place of the workspace shown: the answer goes out FIRST, then ``<name> restart <path>
   --port <this port> --background`` is launched; a file another server shows answers that server's ``url`` instead;
+  ``{"empty": true}`` serves a NEW empty workspace there (``<name> restart --empty --port <this port> --background``);
 * ``GET /api/events`` — the server-sent event stream every page listens to (``portail.web.pages``);
 * ``POST /api/leaving`` — ``{"why": "restart"}``, what ``<name> restart`` says before its stop;
 * ``GET /portail/<file>`` — the shell's own scripts and styles (``shell.js``, ``layout.js``, ``columns.js``,
@@ -96,10 +97,15 @@ def mount_shell(app: Flask, server: Server, *, index: Optional[bool] = None) -> 
 
     @app.post("/api/open")
     def portail_open() -> Any:
+        asked = request.get_json(silent=True) or {}
+        if asked.get("empty") is True:
+            if asked.get("path"):
+                return _refused(ServeError("name a workspace to open, or ask for a new empty one — not both"))
+            return _first_then(server.opening_empty, server.open_serving_empty)
         said: Dict[str, Any] = {}
 
         def answer() -> Dict[str, Any]:
-            said.update(server.opening(str((request.get_json(silent=True) or {}).get("path") or "")))
+            said.update(server.opening(str(asked.get("path") or "")))
             return said
 
         def then() -> None:

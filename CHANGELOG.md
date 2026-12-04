@@ -19,6 +19,10 @@ All notable changes to this project are documented here. The format follows
   --port <its port> --background` and the tab reloads on the new server; a workspace another server shows already
   takes the tab to that server instead. The shell's minimal page shows the list for a workspace with no file
   ([docs/serving.md](https://github.com/Gearlux/portail/blob/main/docs/serving.md#the-workspaces-opened-before)).
+- **A new empty workspace, opened from the page**: `Portail.openEmpty()` (`POST /api/open {"empty": true}`) serves
+  what a bare `<name>` serves in place of the workspace shown, through `<name> restart --empty --port <its port>
+  --background`; the tab reloads on the new server
+  ([docs/serving.md](https://github.com/Gearlux/portail/blob/main/docs/serving.md#the-workspaces-opened-before)).
 - **`portail list`: every installed app's running servers** (`portail.cli.list_apps`, the `portail` command): an app
   names its `AppSpec` under the `portail.apps` entry points, and each is asked as its own `<name> list` asks — one
   line per server with the app's name in front, `not running` for an app with none

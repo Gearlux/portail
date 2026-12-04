@@ -5,6 +5,10 @@ list (``GET /api/recent``) and serves one of them in place of the workspace it s
 goes out first, then ``<name> restart <file> --port <its port> --background`` is launched — the command a person types.
 A file another server of the app already shows answers that server's address instead, and nothing is launched.
 ``Portail.mountRecent`` draws the list with a field for a file that is not in it.
+
+A page may also ask for a NEW empty workspace (``POST /api/open {"empty": true}``, ``Portail.openEmpty``): the answer
+goes out first, then ``<name> restart --empty --port <its port> --background`` is launched — the restart stops the
+server on that port and serves what a bare ``<name>`` serves, never a never-saved workspace continued.
 """
 
 import http.client
@@ -18,10 +22,12 @@ from typing import Any, Dict, List
 import pytest
 
 from portail import serving
+from portail.errors import ServeError
 from portail.serving import Server
 from portail.web import create_shell
 from tests.browsers import chromium_page, served, serving_app
-from tests.demo_cli import DEMO_SPEC, DemoWorkspace
+from tests.demo_cli import DEMO_PORT, DEMO_SPEC, DemoWorkspace, lifecycle
+from tests.test_continue_unsaved import Servers, _capture_serve, _folder, _left_behind, _served_last
 from tests.test_restart_button import _meta, _until, real_server  # noqa: F401 - the fixture
 
 
@@ -200,6 +206,52 @@ class TestTheRoutes:
         assert response.get_json() == {"error": "this demoapp runs inside another program — it stops with that program"}
         assert launches == []
 
+    def test_a_new_empty_workspace_answers_first_and_then_launches_the_restart_of_an_empty_one_on_this_port(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, launches: List[Dict[str, Any]]
+    ) -> None:
+        server = _server(monkeypatch, path=_file(tmp_path, "one.yaml"))
+        response = create_shell(server).test_client().post("/api/open", json={"empty": True})
+        assert response.status_code == 200, response.get_json()
+        said = response.get_json()
+        assert said["pid"] == os.getpid() and said["log"].endswith("demoapp-restart.log") and "path" not in said
+        assert launches == [], "the launch must wait until the answer has been sent"
+        response.close()
+        (launch,) = launches
+        assert launch["argv"] == [
+            sys.executable,
+            "-m",
+            "tests.demo_cli",
+            "restart",
+            "--empty",
+            "--port",
+            "8710",
+            "--background",
+        ]
+        assert launch["start_new_session"] is True
+
+    def test_a_path_and_a_new_empty_workspace_at_once_are_refused(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, launches: List[Dict[str, Any]]
+    ) -> None:
+        one = _file(tmp_path, "one.yaml")
+        response = create_shell(_server(monkeypatch)).test_client().post("/api/open", json={"path": one, "empty": True})
+        response.close()
+        assert response.status_code == 400
+        assert response.get_json() == {"error": "name a workspace to open, or ask for a new empty one — not both"}
+        assert launches == []
+
+    def test_a_server_that_does_not_own_its_stop_opens_no_new_empty_workspace(
+        self, monkeypatch: pytest.MonkeyPatch, launches: List[Dict[str, Any]]
+    ) -> None:
+        response = (
+            create_shell(_server(monkeypatch, owns_its_stop=False))
+            .test_client()
+            .post("/api/open", json={"empty": True})
+        )
+        response.close()
+        assert response.status_code == 400
+        assert response.get_json() == {"error": "this demoapp runs inside another program — it stops with that program"}
+        assert launches == []
+
 
 class TestThePagePart:
     def test_the_minimal_page_of_a_workspace_without_a_file_lists_them(self, tmp_path: Path) -> None:
@@ -262,6 +314,76 @@ class TestThePagePart:
             page.click(".portail-recent-open")
             page.wait_for_url("http://127.0.0.1:8722/")  # the file is shown by another server: the tab goes there
 
+    def test_a_new_empty_workspace_is_asked_for_and_the_tab_waits_for_its_server(
+        self, tmp_path: Path, launches: List[Dict[str, Any]]
+    ) -> None:
+        with serving_app(DemoWorkspace(path=_file(tmp_path, "one.yaml"))) as (_app, socket_server, server):
+            server._ends_on_sigterm = True  # as a server started by the command: the launch is recorded, not run
+            with chromium_page(f"http://127.0.0.1:{socket_server.server_port}/") as page:
+                page.wait_for_function("() => document.getElementById('info').textContent")
+                page.evaluate("() => { Portail.RESTART_WAIT_MS = 300; Portail.openEmpty(); }")
+                page.wait_for_selector("#restarting")
+                assert page.inner_text("#restarting h1").startswith("demoapp is opening a new workspace…")
+        (launch,) = launches
+        assert launch["argv"][3:] == ["restart", "--empty", "--port", "8710", "--background"]
+
+    def test_a_refused_new_empty_workspace_is_said_on_the_page(self, tmp_path: Path) -> None:
+        with served(DemoWorkspace(path=_file(tmp_path, "one.yaml"))) as url, chromium_page(url) as page:
+            page.wait_for_function("() => document.getElementById('info').textContent")
+            page.evaluate("() => { Portail.openEmpty(); }")  # a server on a thread owns no stop
+            page.wait_for_selector(".portail-toast.error")
+            said = page.inner_text(".portail-toast.error")
+            assert said == "this demoapp runs inside another program — it stops with that program"
+            assert page.query_selector("#restarting") is None
+
+
+class TestRestartEmpty:
+    """``<name> restart --empty --port N``: the server on N stopped, a NEW empty workspace served there."""
+
+    def test_the_server_on_the_port_is_stopped_and_an_empty_workspace_served_there(
+        self, state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        one = _file(tmp_path, "one.yaml")
+        servers = Servers(monkeypatch, alive={8193: {"path": one}})
+        served_now = _capture_serve(monkeypatch)
+        lifecycle.restart(port=8193, empty=True, background=True)
+        assert servers.stopped == [8193]
+        ((workspace, kwargs),) = served_now
+        assert not workspace.path and not workspace.template and workspace.port == 8193
+        assert kwargs["background"] is True
+        assert serving.last_spec(DEMO_SPEC) == "empty"
+
+    def test_no_port_named_is_the_apps_default_port(self, state: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        servers = Servers(monkeypatch, alive={DEMO_PORT: {}})
+        served_now = _capture_serve(monkeypatch)
+        lifecycle.restart(empty=True)
+        assert servers.stopped == [DEMO_PORT]
+        ((workspace, _kwargs),) = served_now
+        assert workspace.port == DEMO_PORT
+
+    def test_a_never_saved_workspace_with_work_is_not_continued(
+        self, state: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """What a bare restart would continue — the empty one asked for is a NEW workspace, in another folder."""
+        folder = _folder()
+        _left_behind(folder, template="")
+        _served_last(folder, template="", port=8193)
+        Servers(monkeypatch, alive={8193: {"state_dir": str(folder)}})
+        served_now = _capture_serve(monkeypatch)
+        lifecycle.restart(port=8193, empty=True)
+        ((workspace, _kwargs),) = served_now
+        assert workspace.state_dir() != folder
+
+    def test_a_workspace_named_with_it_is_refused_and_nothing_is_stopped(
+        self, state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        one = _file(tmp_path, "one.yaml")
+        servers = Servers(monkeypatch, alive={8193: {}})
+        served_now = _capture_serve(monkeypatch)
+        with pytest.raises(ServeError, match=r"--empty serves a new empty workspace, not .*one\.yaml"):
+            lifecycle.restart(one, port=8193, empty=True)
+        assert servers.stopped == [] and served_now == []
+
 
 class TestARealServerOpensAnotherWorkspace:
     def test_a_fresh_process_serves_the_file_on_the_same_port_and_it_is_listed(
@@ -288,3 +410,23 @@ class TestARealServerOpensAnotherWorkspace:
         assert after["workspace"]["path"] == str(mine.resolve())
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/recent", timeout=30) as response:
             assert [entry["path"] for entry in json.loads(response.read())["recent"]] == [str(mine.resolve())]
+
+    def test_a_fresh_process_serves_a_new_empty_workspace_on_the_same_port(
+        self, real_server: Any, tmp_path: Path  # noqa: F811 - the fixture imported above
+    ) -> None:
+        child, port, logs, errors = real_server
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+        body = json.dumps({"empty": True})
+        connection.request("POST", "/api/open", body=body, headers={"Content-Type": "application/json"})
+        answer = connection.getresponse()
+        assert answer.status == 200
+        said = json.loads(answer.read())
+        connection.close()
+        assert said["pid"] == child.pid
+
+        assert child.wait(timeout=60) == 0, "the server stops the way the stop command stops it"
+        assert _until(lambda: (_meta(port) or {}).get("pid") not in (None, child.pid), 60), Path(
+            said["log"]
+        ).read_text()
+        after = _meta(port)
+        assert after is not None and not after["workspace"]["path"] and not after["workspace"]["template"]

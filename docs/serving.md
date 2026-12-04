@@ -106,18 +106,23 @@ Every workspace file a command serves is put at the head of `recent-workspaces.j
 path and when it was opened, the last twenty, a file once. `serving.recent_workspaces(spec)` reads it, leaving out a
 workspace that is no longer on disk.
 
-The page lists them with `Portail.mountRecent(element)` and opens one with `Portail.open(path)`:
+The page lists them with `Portail.mountRecent(element)`, opens one with `Portail.open(path)`, and opens a new empty
+workspace — what a bare `<name>` serves — with `Portail.openEmpty()`:
 
 | the page asks | the server answers |
 | --- | --- |
 | `GET api/recent` | `{"recent": [{"path", "opened"}]}`, most recent first |
 | `POST api/open` `{"path"}` | `{"path", "pid", "log"}`, then launches `<name> restart <path> --port <its port> --background` |
+| `POST api/open` `{"empty": true}` | `{"pid", "log"}`, then launches `<name> restart --empty --port <its port> --background` |
 
 - The path is whole (`/…` or `~/…`) and names something that exists; anything else is refused with the reason.
 - A workspace another server of the app shows already is not served twice: the answer is `{"path", "url"}`, nothing
   is launched and the tab goes to that server.
 - The workspace shown here is refused, and so is a server that runs inside another program (as ⏻ and ↻ are).
 - The tab shows `<name> is opening <file>…` and reloads once the new server answers; if none does, it names the log.
+- `<name> restart --empty --port N` stops the server on N (the default port when none is named) and serves a new
+  empty workspace there. A never-saved workspace it stops keeps its work, as every stop keeps it, for a later bare
+  `restart` to continue; the empty one served is a new one. A path and `empty` asked together are refused.
 
 An app that gives its workspace a file while it is served (a first Save) calls `serving.remember(spec,
 f"file:{path}")`, which lists it too.
