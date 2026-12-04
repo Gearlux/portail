@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **An app tells its pages that something changed**: `publish(app, name, data)` (`portail.web.pages`) sends an app's
+  event down the stream every page already holds, and `Portail.onServer(name, fn)` hears it in every tab
+  ([docs/architecture.md](https://github.com/Gearlux/portail/blob/main/docs/architecture.md)).
 - **Tags beside a list's records** (`portail/tags.js`): `Portail.tagRow` draws a thing's tags as chips with `+ tag`
   (the tags in use offered while typing), `Portail.tagMenu` a `tags ▾` menu whose `+` and `−` write `tags has <word>`
   and `tags != <word>` into the page's filter (`Portail.tagTerms`). Both keep nothing themselves

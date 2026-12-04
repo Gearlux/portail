@@ -106,6 +106,11 @@ embedded browser pane keeps shared workers off the network). A drop with no word
 seconds, hidden when the stream answers again.
 **Consequences.** A kill -9 cannot tell anything. Pins: `tests/test_pages_told_when_leaving.py`.
 
+The same stream carries an APP's own word: `publish(app, name, data)` (`portail.web.pages`) sends `event: app`
+`{name, data}` to every open page, and the shell hands `data` to every `Portail.onServer(name, fn)`. The worker passes
+it on and keeps none of it for a tab that connects later: an event says something changed, never what a page must
+hold, so a page that missed one reads the state again. Pins: `tests/test_app_events.py`.
+
 ## 9. ⏻ is the stop's own signal; ↻ is the restart command, launched
 
 **Context.** A second shutdown path (an `os._exit`, a socket close) would skip what the one way out does; a restart
