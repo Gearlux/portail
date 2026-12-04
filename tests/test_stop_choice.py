@@ -151,7 +151,9 @@ class TestDiscovery:
         register(state, 9007)
         asked: List[float] = []
         monkeypatch.setattr(
-            serving, "meta_at", lambda host, port, timeout=1.0: asked.append(timeout)  # type: ignore[func-returns-value]
+            serving,
+            "meta_at",
+            lambda host, port, timeout=1.0: asked.append(timeout),  # type: ignore[func-returns-value]
         )
         monkeypatch.setattr(serving, "port_in_use", lambda host, port: False)
         assert serving.running_servers(lifecycle.spec) == []

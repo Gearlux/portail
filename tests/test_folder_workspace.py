@@ -48,7 +48,7 @@ def running(path: Path, notes_dir: str = "") -> Dict[str, Any]:
 class OptionFleet(Fleet):
     """A fleet whose servers answer the options they were started with."""
 
-    def _meta(self, host: str, port: int) -> Optional[Dict[str, Any]]:
+    def _meta(self, host: str, port: int, timeout: float = 1.0) -> Optional[Dict[str, Any]]:
         info = self.alive.get(port)
         if info is None:
             return None
