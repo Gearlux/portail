@@ -78,7 +78,7 @@ Usage: [`docs/serving.md`](docs/serving.md).
   `::TestRestartingAPortSomethingElseHolds`).
 - **A registered server whose port is still taken is asked again before it is pruned** (`_BUSY_PROBE_SECONDS`): the
   one-second probe alone dropped a busy server from discovery. Never prune a registered entry on one late answer
-  (§2, update 2026-12-03; `tests/test_stop_choice.py::TestDiscovery`).
+  (§2; `tests/test_stop_choice.py::TestDiscovery`).
 - **Pids come from `ss`, else `lsof`, and only for the ports stopped** — never `ps`; a lookup no tool can make is an
   error, never "nothing listens" (§3; `tests/test_pids_listening.py`,
   `tests/test_stop_choice.py::TestARealProcessThatBindsNoPortOutlivesTheStop`).
@@ -216,12 +216,11 @@ Usage: [`docs/jobs.md`](docs/jobs.md), [`docs/mcp.md`](docs/mcp.md).
 ## Standing user rulings
 
 - Each release raises every workspace floor to the newest release and runs the suite there, and a dependent's next
-  release raises its `portail>=` the same way (2026-11-26).
-- Each app keeps its slices as `{name: filter}` in its own workspace file; portail checks and draws them
-  (2026-11-30).
+  release raises its `portail>=` the same way.
+- Each app keeps its slices as `{name: filter}` in its own workspace file; portail checks and draws them.
 - The sort control is one entry per property with up / down / random beside it, one implementation shared by every
-  app (2026-11-30).
-- Tags are drawn by a row on the thing and a menu that writes the filter (2026-12-01).
+  app.
+- Tags are drawn by a row on the thing and a menu that writes the filter.
 
 ## Working on it
 
