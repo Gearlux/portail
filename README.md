@@ -98,8 +98,8 @@ if __name__ == "__main__":
 ```
 
 This registers `demoapp [workspace.yaml]` (the default command), `demoapp workspace <type>`, `demoapp stop [target]
-[--all]`, `demoapp restart [target]` and `demoapp list`, with `--auto-port`, `--port`, `--background`/`-b` and
-`--browser always|new|never` on the serving commands. `strict_flags=True` is the app's choice — and the recommended
+[--all]`, `demoapp restart [target] [--empty]` and `demoapp list`, with `--auto-port`, `--port`, `--background`/`-b`
+and `--browser always|new|never` on the serving commands. `strict_flags=True` is the app's choice — and the recommended
 one: a misspelled option is then refused instead of silently dropped.
 
 **An app that serves a folder** says so — `AppSpec(..., workspace="folder")` — and its `open_file` is handed the
