@@ -12,6 +12,9 @@ All notable changes to this project are documented here. The format follows
   MCP SDK.
 
 ### Added
+- **A job's ending is told**: `Jobs(ended=callback)` calls `callback(job)` once for every job that ended — done,
+  failed or stopped — after it is reported ended, so an app can keep its jobs' endings past a restart. A callback
+  that raises is logged and changes nothing.
 - **The workspaces opened before, on the page**: every workspace file an app serves is kept in
   `<state>/recent-workspaces.json` (`serving.recent_workspaces`), and `Portail.mountRecent(element)` draws them — the
   title each file gives its workspace (else the file's name), the file and when it was opened — with a field for a

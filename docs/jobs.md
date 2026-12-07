@@ -36,6 +36,10 @@ job's message.
 | `detail` | whatever the surface that started the job needs to show it |
 | `finished` | called with the job after the work SUCCEEDED, in the job's thread, before the job is reported ended |
 
+`Jobs(ended=callback)` tells an app every job once it ended — done, failed or stopped alike — in the job's thread,
+after the job is reported ended: what an app writes down to keep its jobs' endings past a restart (the list itself
+is the server's memory). A callback that raises is logged and changes nothing of the job.
+
 ## Progress
 
 - `job.step()` is one more; `job.step(7)` sets the count; `total=` and `message=` replace theirs.

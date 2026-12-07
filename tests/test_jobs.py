@@ -10,7 +10,7 @@ items; never undo), and lists the running ones with the last few ended. ``Job.re
 
 import json
 import threading
-from typing import Any, Callable, Dict, List
+from typing import Any, Callable, Dict, List, Tuple
 
 import pytest
 
@@ -337,3 +337,38 @@ class TestCheckStop:
         job = Jobs().start("k", "t", work, finished=lambda job: seen.append(job.id))
         assert job.wait(A_WHILE)
         assert seen == [] and job.stopped is True
+
+
+class TestTheEndedHook:
+    """``Jobs(ended=...)`` is told every job once it ended, however it ended — what an app keeps past a restart."""
+
+    def test_it_is_told_each_job_done_failed_or_stopped_once_it_is_no_longer_running(self) -> None:
+        seen: List[Tuple[str, str, bool]] = []
+        jobs = Jobs(ended=lambda job: seen.append((job.key, job.status, job.state()["ended"] is not None)))
+
+        def stopped(job: Job) -> None:
+            job.check_stop("enough")
+
+        done = jobs.start("a", "t", lambda job: {"message": "ok"})
+        assert done.wait(5)
+        failed = jobs.start("b", "t", lambda job: 1 / 0)
+        assert failed.wait(5)
+        held = threading.Event()
+
+        def waits(job: Job) -> None:
+            held.wait(5)
+            stopped(job)
+
+        last = jobs.start("c", "t", waits)
+        jobs.stop(last.id)
+        held.set()
+        assert last.wait(5)
+        assert seen == [("a", "done", True), ("b", "failed", True), ("c", "stopped", True)]
+
+    def test_a_hook_that_raises_changes_nothing_of_the_job(self) -> None:
+        def hook(job: Job) -> None:
+            raise OSError("the disk is full")
+
+        job = Jobs(ended=hook).start("k", "t", lambda job: {"message": "ok"})
+        assert job.wait(5)
+        assert (job.status, job.error, job.message) == ("done", "", "ok")

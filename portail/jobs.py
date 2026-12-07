@@ -17,7 +17,7 @@ items — :attr:`Job.stop_asked`, after which it finishes the item in hand and r
 which throws it out of its loops (:class:`JobStopped`). Nothing it did is undone. A job never interrupts an op.
 
 Jobs live in the server's memory: a restart empties the list, and what the jobs did stays. Never workspace
-content, never saved.
+content, never saved here — an app that keeps its jobs' endings is told each one (``Jobs(ended=...)``).
 """
 
 import threading
@@ -182,6 +182,9 @@ Work = Callable[[Job], Any]
 #: What runs after the work SUCCEEDED, in the job's thread, before the job is reported ended (what an app writes down
 #: once a run succeeded); its exception is the job's error, the work's result kept.
 Finished = Callable[[Job], None]
+#: What a registry is told of EVERY job once it ended — done, failed or stopped alike — in the job's thread, the job
+#: already reported ended (what an app keeps of its jobs past a restart); its exception is logged and changes nothing.
+Ended = Callable[[Job], None]
 
 
 class Jobs:
@@ -189,10 +192,12 @@ class Jobs:
 
     Args:
         kept: How many ended jobs stay listed (:data:`KEPT`).
+        ended: Told each job once it ended, however it ended (:data:`Ended`).
     """
 
-    def __init__(self, kept: int = KEPT) -> None:
+    def __init__(self, kept: int = KEPT, ended: Optional[Ended] = None) -> None:
         self.kept = int(kept)
+        self.ended = ended
         self._jobs: "OrderedDict[str, Job]" = OrderedDict()
         self._lock = threading.Lock()
         self._minted = 0
@@ -240,6 +245,11 @@ class Jobs:
                 job.running = False
                 with self._lock:
                     self._prune()
+                if self.ended is not None:
+                    try:
+                        self.ended(job)
+                    except Exception as exc:  # noqa: BLE001 - what an app keeps of a job never changes how it ended
+                        logger.warning(f"job {job.id} ({job.title}): its ending was not kept: {exc}")
 
         job._thread = threading.Thread(target=run, name=f"job-{job.id}", daemon=True)
         job._thread.start()
@@ -284,4 +294,4 @@ class Jobs:
             del self._jobs[job_id]
 
 
-__all__ = ["KEPT", "Finished", "Job", "JobStopped", "Jobs", "Work"]
+__all__ = ["KEPT", "Ended", "Finished", "Job", "JobStopped", "Jobs", "Work"]
