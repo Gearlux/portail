@@ -114,15 +114,18 @@ workspace — what a bare `<name>` serves — with `Portail.openEmpty()`:
 
 | the page asks | the server answers |
 | --- | --- |
-| `GET api/recent` | `{"recent": [{"path", "opened"}]}`, most recent first |
-| `POST api/open` `{"path"}` | `{"path", "pid", "log"}`, then launches `<name> restart <path> --port <its port> --background` |
+| `GET api/recent` | `{"recent": [{"path", "opened", "title"}]}`, most recent first |
+| `POST api/open` `{"path"}` | `{"path", "title", "pid", "log"}`, then launches `<name> restart <path> --port <its port> --background` |
 | `POST api/open` `{"empty": true}` | `{"pid", "log"}`, then launches `<name> restart --empty --port <its port> --background` |
 | `GET api/open-elsewhere` | `{"choice"}`: `stop`, `keep` or `ask` (nothing kept) |
 | `POST api/open-elsewhere` `{"choice"}` | keeps it in `open-elsewhere.json`; another word is refused |
 
+- `title` is what the file calls its workspace: the `title` under the workspace key, read without building anything
+  (`serving.workspace_title`), `""` when the file gives none and for a folder. The page names a workspace by it, else
+  by its file's name (`Portail.workspaceName`): in the list, in the wait after a click and in the question below.
 - The path is whole (`/…` or `~/…`) and names something that exists; anything else is refused with the reason.
-- A workspace another server of the app shows already is not served twice: the answer is `{"path", "url",
-  "can_stop"}`, nothing is launched and the tab goes to that server.
+- A workspace another server of the app shows already is not served twice: the answer is `{"path", "title",
+  "url", "can_stop"}`, nothing is launched and the tab goes to that server.
 - That tab leaves its own server with no tab, so first it asks: **Stop this `<name>` (port N) when you go there?**
   *Keep it running* goes and leaves it running, *Stop it and go* stops it as ⏻ does, Esc stays here. With
   *Remember my choice* ticked, the answer is kept for the app in `open-elsewhere.json` and followed without asking;

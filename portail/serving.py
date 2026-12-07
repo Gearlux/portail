@@ -32,6 +32,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Literal, Optional, Tuple, Union, cast, get_args
 
+import yaml
 from loggair import get_logger
 
 from portail.errors import PortInUseError, ServeError
@@ -407,6 +408,39 @@ def never_saved_spec(what: str) -> bool:
 def continues(spec: AppSpec) -> bool:
     """Whether a restart continues a never-saved workspace in its own folder — the app gave ``Hooks.continued``."""
     return spec.hooks.continued is not None
+
+
+def workspace_fields(spec: AppSpec, path: Union[str, Path]) -> Dict[str, Any]:
+    """The settings a workspace FILE holds under ``spec.workspace_key``, read WITHOUT building anything: every tag is
+    ignored, so a file whose classes are gone still reads. ``{}`` for a folder workspace (nothing is read from one
+    before it is served) and for a file that cannot be read or holds no such mapping. Never raises."""
+
+    class _TagBlind(yaml.SafeLoader):
+        """A tagged node is read as the plain mapping, list or text it holds."""
+
+    def _untagged(loader: yaml.SafeLoader, _suffix: str, node: yaml.Node) -> Any:
+        if isinstance(node, yaml.MappingNode):
+            return loader.construct_mapping(node, deep=False)
+        if isinstance(node, yaml.SequenceNode):
+            return loader.construct_sequence(node)
+        return loader.construct_scalar(cast(yaml.ScalarNode, node))
+
+    _TagBlind.add_multi_constructor("", _untagged)
+    if spec.workspace == "folder":
+        return {}
+    try:
+        document = yaml.load(Path(path).read_text(), Loader=_TagBlind)
+    except Exception:  # noqa: BLE001 - a file that cannot be read holds no settings
+        return {}
+    fields = document.get(spec.workspace_key) if isinstance(document, dict) else None
+    return fields if isinstance(fields, dict) else {}
+
+
+def workspace_title(spec: AppSpec, path: Union[str, Path]) -> str:
+    """The ``title`` a workspace file gives its workspace — what a list of workspaces calls it — ``""`` when it gives
+    none (:func:`workspace_fields`). Never raises."""
+    title = workspace_fields(spec, path).get("title")
+    return "" if title is None else str(title)
 
 
 def recent_workspaces(spec: AppSpec) -> List[Dict[str, str]]:
@@ -1383,8 +1417,9 @@ class Server:
         """What the page needs once it asked for the workspace at ``path`` in place of the one shown — asked BEFORE
         :meth:`open_serving`.
 
-        ``path`` is the workspace's own, resolved (``~`` is the home folder). When another server of the app shows it
-        already, ``url`` is that server's address and nothing is launched; ``can_stop`` says whether this server, which
+        ``path`` is the workspace's own, resolved (``~`` is the home folder), and ``title`` what its file calls it
+        (:func:`workspace_title`). When another server of the app shows it already, ``url`` is that server's address
+        and nothing is launched; ``can_stop`` says whether this server, which
         the tab leaves, can end itself (the page then stops or keeps it as the person says,
         :func:`open_elsewhere_choice`). Otherwise ``pid`` and ``log`` are what :meth:`restarting` answers.
 
@@ -1403,12 +1438,13 @@ class Server:
         target = target.resolve()
         if self.served.path and _same_folder(self.served.path, target):
             raise ServeError(f"{target} is the workspace shown here")
+        title = workspace_title(self.spec, target)
         for server in running_servers(self.spec):
             if server.get("path") and _same_folder(server["path"], target):
                 url = f"http://{server['host']}:{server['port']}/"
-                return {"path": str(target), "url": url, "can_stop": self._ends_on_sigterm}
+                return {"path": str(target), "title": title, "url": url, "can_stop": self._ends_on_sigterm}
         self._refuse_an_exit_it_does_not_own()
-        return {"path": str(target), "pid": os.getpid(), "log": str(log_dir() / restart_log(self.spec))}
+        return {"path": str(target), "title": title, "pid": os.getpid(), "log": str(log_dir() / restart_log(self.spec))}
 
     def open_serving(self, path: str) -> None:
         """Serve the workspace at ``path`` in place of this one, the way ``<name> restart <path> --port <this port>

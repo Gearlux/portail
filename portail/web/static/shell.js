@@ -253,7 +253,7 @@
     } catch (e) { Portail.toast(e.message.replace(/^\d+ /, ""), true); return; }
     if (said.url) { await goElsewhere(said); return; }
     Portail.leaving = true;
-    await Portail.awaitRestart(said, `opening ${Portail.fileName(said.path)}`);
+    await Portail.awaitRestart(said, `opening ${Portail.workspaceName(said)}`);
   };
 
   // The tab goes to the server that shows the workspace asked for and leaves this server with no tab: it is stopped
@@ -283,7 +283,7 @@
     const dialog = document.createElement("dialog");
     dialog.className = "portail-elsewhere";
     dialog.innerHTML = `<form method="dialog">
-      <h2>${esc(Portail.fileName(said.path))} is already open in another ${name}</h2>
+      <h2>${esc(Portail.workspaceName(said))} is already open in another ${name}</h2>
       <p class="portail-elsewhere-url">${esc(said.url)}</p>
       <p>Stop this ${name}${port} when you go there?</p>
       <label><input type="checkbox" class="portail-elsewhere-remember"> Remember my choice</label>
@@ -316,8 +316,12 @@
     await Portail.awaitRestart(said, "opening a new workspace");
   };
 
-  // A workspace's name in a list: its file without the folders and the extension.
+  // A file's name without its folders and its extension.
   Portail.fileName = (path) => String(path).split(/[\\/]/).filter(Boolean).pop().replace(/\.[^.]+$/, "");
+
+  // A workspace's name in a list or a question: the title its file gives it (`api/recent`'s and `api/open`'s
+  // `title`), else its file's name.
+  Portail.workspaceName = (entry) => entry.title || Portail.fileName(entry.path);
 
   // When a workspace was opened, short: `today 17:20`, `2 Dec`, `2 Dec 2025`.
   Portail.whenOpened = (iso, now = new Date()) => {
@@ -342,7 +346,7 @@
       ${esc(Portail.name())}: this one ${choice === "stop" ? "stops" : "keeps running"} when you go there ·
       <button type="button" class="portail-recent-ask-again">Ask me again</button></p>`;
     const items = recent.map((entry, at) => `<li><button type="button" class="portail-recent-item" data-at="${at}">
-      <span class="portail-recent-name">${esc(Portail.fileName(entry.path))}</span>
+      <span class="portail-recent-name">${esc(Portail.workspaceName(entry))}</span>
       <span class="portail-recent-path">${esc(entry.path)}</span>
       <span class="portail-recent-when">${esc(Portail.whenOpened(entry.opened))}</span></button></li>`).join("");
     place.innerHTML = `<section class="portail-recent"><h2>${esc(title)}</h2>

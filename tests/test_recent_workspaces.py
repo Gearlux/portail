@@ -38,9 +38,9 @@ from tests.test_exit import stopped  # noqa: F401 - the fixture
 from tests.test_restart_button import _meta, _until, real_server  # noqa: F401 - the fixture
 
 
-def _file(folder: Path, name: str) -> str:
+def _file(folder: Path, name: str, title: str = "") -> str:
     path = folder / name
-    path.write_text("workspace: {}\n")
+    path.write_text(f"workspace:\n  title: {title}\n" if title else "workspace: {}\n")
     return str(path.resolve())
 
 
@@ -185,6 +185,42 @@ class TestTheRoutes:
         answer = create_shell(_server(monkeypatch)).test_client().get("/api/recent").get_json()
         assert [entry["path"] for entry in answer["recent"]] == [one]
 
+    @pytest.mark.parametrize(
+        ("text", "title"),
+        [
+            ("workspace: !class:no.such.Workspace\n  title: rfuav\n", "rfuav"),  # read without building anything
+            ("workspace: {}\n", ""),
+            ("workspace: [not closed\n", ""),
+        ],
+    )
+    def test_each_is_answered_with_the_title_its_file_gives_it(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str, title: str
+    ) -> None:
+        one = tmp_path / "workspace.yaml"
+        one.write_text(text)
+        serving.remember(DEMO_SPEC, f"file:{one}")
+        (entry,) = create_shell(_server(monkeypatch)).test_client().get("/api/recent").get_json()["recent"]
+        assert entry["title"] == title
+
+    def test_a_workspace_that_is_a_folder_is_answered_with_no_title(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        serving.remember(DEMO_SPEC, f"file:{tmp_path}")
+        (entry,) = create_shell(_server(monkeypatch)).test_client().get("/api/recent").get_json()["recent"]
+        assert entry["title"] == ""
+
+    def test_opening_answers_the_title_its_file_gives_it(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, launches: List[Dict[str, Any]], running: List[Any]
+    ) -> None:
+        one = _file(tmp_path, "workspace.yaml", title="rfuav")
+        response = create_shell(_server(monkeypatch)).test_client().post("/api/open", json={"path": one})
+        response.close()
+        assert response.get_json()["title"] == "rfuav"
+        running.append({"host": "127.0.0.1", "port": 8722, "path": one})
+        response = create_shell(_server(monkeypatch)).test_client().post("/api/open", json={"path": one})
+        response.close()
+        assert response.get_json() == {"path": one, "title": "rfuav", "url": "http://127.0.0.1:8722/", "can_stop": True}
+
     def test_opening_answers_first_and_then_launches_the_restart_of_that_file_on_this_port(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, launches: List[Dict[str, Any]], running: List[Any]
     ) -> None:
@@ -248,7 +284,7 @@ class TestTheRoutes:
         running.append({"host": "127.0.0.1", "port": 8722, "path": one})
         response = create_shell(_server(monkeypatch)).test_client().post("/api/open", json={"path": one})
         response.close()
-        assert response.get_json() == {"path": one, "url": "http://127.0.0.1:8722/", "can_stop": True}
+        assert response.get_json() == {"path": one, "title": "", "url": "http://127.0.0.1:8722/", "can_stop": True}
         assert launches == []
 
     def test_a_server_that_does_not_own_its_stop_answers_the_address_and_that_it_cannot_stop(
@@ -259,7 +295,7 @@ class TestTheRoutes:
         server = _server(monkeypatch, owns_its_stop=False)
         response = create_shell(server).test_client().post("/api/open", json={"path": one})
         response.close()
-        assert response.get_json() == {"path": one, "url": "http://127.0.0.1:8722/", "can_stop": False}
+        assert response.get_json() == {"path": one, "title": "", "url": "http://127.0.0.1:8722/", "can_stop": False}
         assert launches == []
 
     def test_the_file_this_server_shows_is_refused(
@@ -342,6 +378,15 @@ class TestThePagePart:
             assert names == ["two", "one"] and paths == [two, one]
             assert page.inner_text(".portail-recent-when").startswith("today ")
 
+    def test_each_is_named_by_its_title_else_by_its_file(self, tmp_path: Path) -> None:
+        titled, untitled = _file(tmp_path, "workspace.yaml", title="rfuav"), _file(tmp_path, "one.yaml")
+        serving.remember(DEMO_SPEC, f"file:{titled}")
+        serving.remember(DEMO_SPEC, f"file:{untitled}")
+        with served(DemoWorkspace()) as url, chromium_page(url) as page:
+            page.wait_for_selector(".portail-recent-item")
+            names = page.eval_on_selector_all(".portail-recent-name", "els => els.map((el) => el.textContent)")
+            assert names == ["one", "rfuav"]
+
     def test_none_served_yet_is_said(self) -> None:
         with served(DemoWorkspace()) as url, chromium_page(url) as page:
             page.wait_for_selector(".portail-recent-none")
@@ -357,7 +402,7 @@ class TestThePagePart:
     def test_a_click_on_one_asks_for_it_and_waits_for_its_server(
         self, tmp_path: Path, launches: List[Dict[str, Any]], running: List[Any]
     ) -> None:
-        one = _file(tmp_path, "one.yaml")
+        one = _file(tmp_path, "workspace.yaml", title="rfuav")
         serving.remember(DEMO_SPEC, f"file:{one}")
         with serving_app(DemoWorkspace()) as (_app, socket_server, server):
             server._ends_on_sigterm = True  # as a server started by the command: the launch is recorded, not run
@@ -366,7 +411,7 @@ class TestThePagePart:
                 page.evaluate("() => { Portail.RESTART_WAIT_MS = 300; }")
                 page.click(".portail-recent-item")
                 page.wait_for_selector("#restarting")
-                assert page.inner_text("#restarting h1").startswith("demoapp is opening one…")
+                assert page.inner_text("#restarting h1").startswith("demoapp is opening rfuav…")
         (launch,) = launches
         assert launch["argv"][3:] == ["restart", one, "--port", "8710", "--background"]  # the workspace's port
 
@@ -549,9 +594,9 @@ class TestTheKeptChoice:
 def _page_on_the_list(
     tmp_path: Path, running: List[Dict[str, Any]], owns_its_stop: bool = True
 ) -> Iterator[Tuple[Any, int]]:
-    """A page of a server with no file, its list holding ``one.yaml`` — which the server on 8722 shows — and that
-    server's page answered by the test."""
-    one = _file(tmp_path, "one.yaml")
+    """A page of a server with no file, its list holding ``workspace.yaml`` titled ``rfuav`` — which the server on
+    8722 shows — and that server's page answered by the test."""
+    one = _file(tmp_path, "workspace.yaml", title="rfuav")
     serving.remember(DEMO_SPEC, f"file:{one}")
     running.append({"host": "127.0.0.1", "port": 8722, "path": one})
     with serving_app(DemoWorkspace()) as (_app, socket_server, server):
@@ -570,7 +615,7 @@ class TestLeavingForTheServerThatShowsIt:
             page.click(".portail-recent-item")
             page.wait_for_selector("dialog.portail-elsewhere[open]")
             text = page.inner_text("dialog.portail-elsewhere")
-            assert "one is already open in another demoapp" in text
+            assert "rfuav is already open in another demoapp" in text
             assert OTHER in text
             assert f"Stop this demoapp (port {port}) when you go there?" in text
             assert "Remember my choice" in text

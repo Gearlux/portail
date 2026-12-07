@@ -21,7 +21,6 @@ from importlib.metadata import entry_points
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Collection, Dict, List, Optional, Tuple
 
-import yaml
 from liquifai import LiquifyApp
 from liquifai.exceptions import ConfigNotFoundError
 
@@ -333,30 +332,15 @@ class Lifecycle:
 
         Stopping a server must never depend on the workspace still loading: a file whose classes are gone (a moved
         module, an uninstalled package) is exactly the one you most want to stop — measured as a stop dying with
-        "Cannot resolve class" instead of stopping anything. Tags are ignored wholesale; any parse trouble falls back
-        to the default address.
+        "Cannot resolve class" instead of stopping anything. Tags are ignored wholesale (``serving.workspace_fields``);
+        any parse trouble falls back to the default address — a folder holds none.
         """
-
-        class _TagBlind(yaml.SafeLoader):
-            pass
-
-        def _any_tag(loader: Any, tag_suffix: Any, node: Any) -> Any:
-            if isinstance(node, yaml.MappingNode):
-                return loader.construct_mapping(node, deep=False)
-            if isinstance(node, yaml.SequenceNode):
-                return loader.construct_sequence(node)
-            return loader.construct_scalar(node)
-
-        _TagBlind.add_multi_constructor("", _any_tag)
         address = self._default_address()
-        if self.spec.workspace == "folder":  # a folder holds no address: nothing is read from it
-            return address
+        fields = serving.workspace_fields(self.spec, path)
         try:
-            document = yaml.load(Path(path).read_text(), Loader=_TagBlind) or {}
-            fields = document.get(self.spec.workspace_key) or {}
             address.port = int(fields.get("port", address.port))
             address.host = str(fields.get("host", address.host))
-        except Exception:  # noqa: BLE001 - an unreadable file still stops the default address
+        except (TypeError, ValueError):  # a port that is no number still stops the default address
             pass
         return address
 

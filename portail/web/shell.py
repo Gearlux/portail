@@ -8,8 +8,9 @@
 * ``GET /api/workspace`` — ``served.info()``, read fresh by the page before it asks about unsaved changes;
 * ``POST /api/exit`` / ``POST /api/restart`` — the page's ⏻ and ↻: the answer goes out FIRST, then the server stops
   itself with the signal ``<name> stop`` sends, or launches ``<name> restart <port> --background``;
-* ``GET /api/recent`` / ``POST /api/open`` — the workspace files served before (``{"recent": [{path, opened}]}``),
-  and ``{"path"}`` served in place of the workspace shown: the answer goes out FIRST, then ``<name> restart <path>
+* ``GET /api/recent`` / ``POST /api/open`` — the workspace files served before (``{"recent": [{path, opened,
+  title}]}``, ``title`` what each file calls its workspace, ``""`` for none), and ``{"path"}`` served in place of the
+  workspace shown (its answer carries ``title`` too): the answer goes out FIRST, then ``<name> restart <path>
   --port <this port> --background`` is launched; a file another server shows answers that server's ``url`` instead;
   ``{"empty": true}`` serves a NEW empty workspace there (``<name> restart --empty --port <this port> --background``);
 * ``GET /api/open-elsewhere`` / ``POST /api/open-elsewhere`` — ``{"choice"}``: what a tab that goes to the server
@@ -32,7 +33,13 @@ from typing import Any, Callable, Dict, Optional
 from flask import Flask, Response, jsonify, request, send_from_directory
 
 from portail.errors import ServeError
-from portail.serving import Server, keep_open_elsewhere_choice, open_elsewhere_choice, recent_workspaces
+from portail.serving import (
+    Server,
+    keep_open_elsewhere_choice,
+    open_elsewhere_choice,
+    recent_workspaces,
+    workspace_title,
+)
 from portail.web.pages import channel_of, mount_pages
 
 #: The shell's static files, shipped in the package.
@@ -96,7 +103,10 @@ def mount_shell(app: Flask, server: Server, *, index: Optional[bool] = None) -> 
 
     @app.get("/api/recent")
     def portail_recent() -> Any:
-        return jsonify({"recent": recent_workspaces(server.spec)})
+        titled = [
+            {**entry, "title": workspace_title(server.spec, entry["path"])} for entry in recent_workspaces(server.spec)
+        ]
+        return jsonify({"recent": titled})
 
     @app.post("/api/open")
     def portail_open() -> Any:

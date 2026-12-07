@@ -13,8 +13,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 - **The workspaces opened before, on the page**: every workspace file an app serves is kept in
-  `<state>/recent-workspaces.json` (`serving.recent_workspaces`), and `Portail.mountRecent(element)` draws them — a
-  name, the file and when it was opened — with a field for a file that is not listed. A click serves that workspace
+  `<state>/recent-workspaces.json` (`serving.recent_workspaces`), and `Portail.mountRecent(element)` draws them — the
+  title each file gives its workspace (else the file's name), the file and when it was opened — with a field for a
+  file that is not listed. A click serves that workspace
   in place of the one shown (`POST /api/open`, `Portail.open(path)`): the server launches `<name> restart <file>
   --port <its port> --background` and the tab reloads on the new server; a workspace another server shows already
   takes the tab to that server instead. The shell's minimal page shows the list for a workspace with no file
