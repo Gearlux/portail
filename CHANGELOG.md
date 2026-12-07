@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0a4] — 2026-12-07
+
 ### Changed
 - **The MCP server class is liquifai's**: `portail.mcp.LLMSafeMCPServer` is gone; import it from `liquifai.mcp`.
   `make_server` builds the same server as before. The `mcp` extra is now `liquifai[mcp]>=0.5.0`, which brings the
