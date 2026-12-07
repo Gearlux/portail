@@ -233,6 +233,24 @@ class TestJobsRun:
         with pytest.raises(KeyError, match="no job 'j9' — the jobs are: j1"):
             jobs.stop("j9")
 
+    def test_an_ended_job_is_forgotten_and_a_running_one_is_not(self) -> None:
+        released, inside = threading.Event(), threading.Event()
+        jobs = Jobs()
+        assert jobs.start("a", "t", lambda job: None).wait(A_WHILE)
+        held = jobs.start("b", "held", _held_work(released, inside))
+        try:
+            assert jobs.forget("j1").id == "j1"
+            assert [state["id"] for state in jobs.list()] == ["j2"]
+            with pytest.raises(ValueError, match="held is still running"):
+                jobs.forget("j2")
+            with pytest.raises(KeyError, match="no job 'j1'"):
+                jobs.forget("j1")
+        finally:
+            released.set()
+        assert held.wait(A_WHILE)
+        jobs.forget("j2")
+        assert jobs.list() == []
+
     def test_the_list_is_the_running_jobs_then_the_ended_newest_first(self) -> None:
         released, inside = threading.Event(), threading.Event()
         jobs = Jobs()

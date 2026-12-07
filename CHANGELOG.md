@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **`Jobs.forget(id)`** takes an ended job out of the list (a page's "remove it"); a running one is a `ValueError`.
+
 ## [0.1.0a4] — 2026-12-07
 
 ### Changed

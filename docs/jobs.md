@@ -77,5 +77,7 @@ newest first. `job.state()` is one of them:
 
 portail mounts no route for jobs. An app routes two requests to its `Jobs`: the list, and the stop by id.
 `jobs.get(id)` and `jobs.stop(id)` raise a `KeyError` naming the jobs there are for an id nobody has.
+`jobs.forget(id)` takes an ended job out of the list (a page's "remove it"); a job still running is a `ValueError`
+— it is stopped first.
 
 Jobs live in the server's memory. A restart empties the list; what the jobs did stays.

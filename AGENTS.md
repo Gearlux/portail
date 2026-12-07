@@ -214,7 +214,8 @@ Usage: [`docs/jobs.md`](docs/jobs.md), [`docs/mcp.md`](docs/mcp.md).
 
 - **A job is stopped only by its own work:** `Jobs.stop` sets a flag and answers; `stopped` is set by a work that
   READ the flag (`stop_asked`) or was thrown out by `check_stop()` — never by the stop itself, never by
-  interrupting an op. One job per key; a second start answers the running one. `portail.jobs` imports no Flask and
+  interrupting an op. One job per key; a second start answers the running one. `Jobs.forget` takes out only an
+  ended job. `portail.jobs` imports no Flask and
   mounts no route (§19; `tests/test_jobs.py`).
 - **The MCP server is a CLIENT of the served page:** every tool answers in-band and never raises, never starts the
   app, and the process always starts. The user picks the server — `port`, else the SDK's `Resolve`/`Elicit` question,

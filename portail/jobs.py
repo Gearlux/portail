@@ -271,6 +271,16 @@ class Jobs:
             job.stop = True
         return job
 
+    def forget(self, job_id: str) -> Job:
+        """Take the ended job ``job_id`` out of the list and answer it — a ``KeyError`` for an id nobody has, a
+        ``ValueError`` for a job still running: only what ended is forgotten, stopping is :meth:`stop`'s."""
+        with self._lock:
+            job = self.get(job_id)
+            if job.running:
+                raise ValueError(f"{job.title} is still running — stop it first")
+            del self._jobs[job_id]
+        return job
+
     def running(self, key: str) -> Optional[Job]:
         """The job running under ``key``, if any."""
         with self._lock:
