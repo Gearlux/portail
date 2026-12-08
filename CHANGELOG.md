@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 - **`Jobs.forget(id)`** takes an ended job out of the list (a page's "remove it"); a running one is a `ValueError`.
+- **A light, a dark and an automatic theme** (`portail/theme.js`): a page loads it in its head with `data-app`, and
+  any `.portail-theme` element's `auto` / `light` / `dark` buttons choose; the choice is kept in the browser per app
+  and the theme in force is `<html data-theme>`, read by the page's own palettes. `shell.css` draws the switch and
+  makes the browser's own parts light in the light theme. A page in a frame of a same-origin page with a theme follows
+  that page's theme and hides its own switch.
 
 ## [0.1.0a4] — 2026-12-07
 

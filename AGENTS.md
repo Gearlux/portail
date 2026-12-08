@@ -21,7 +21,7 @@ Depends on liquifai, loggair, confluid, flask and pyyaml; the MCP SDK only behin
 | `serving` | discovery by identity, the registry, the workspaces opened before, stop, the port conflict, `--background`, the browser, `Server` |
 | `cli` | `Lifecycle`, `add_lifecycle_commands`, `server_line`, `list_apps`, `main` |
 | `web` | `shell` (`/api/meta`, ⏻, ↻, the workspaces opened before, `mount_shell`), `pages` (every open page told when its server goes and what its app publishes) |
-| `web/static/` | vanilla JS, no build step: `shell.js`, `server-events.js`, `layout.js`, `columns.js`, `payloads.js`, `slices.js`, `sort.js`, `tags.js` |
+| `web/static/` | vanilla JS, no build step: `shell.js`, `server-events.js`, `layout.js`, `columns.js`, `payloads.js`, `slices.js`, `sort.js`, `tags.js`, `theme.js` (the page's theme) |
 | `layout` | `checked_layout`, the layout's shape rule on the server |
 | `jobs` | `Job`, `Jobs`: background work with its progress and a stop |
 | `mcp` | `make_server`, `ServerChoice`, `Target`: the MCP server base (the server class is `liquifai.mcp.LLMSafeMCPServer`) |

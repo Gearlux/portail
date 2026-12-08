@@ -1,8 +1,9 @@
 /* The page's shell (shell.js): ⏻ and ↻, the page a stopped or restarting server leaves, the not-answering bar.
    Colours come from the host page's variables when it defines them. */
 :root {
-  /* What the browser draws itself (scrollbars, a select's list, a checkbox) is dark as the page is; an app with a
-     light page says `color-scheme: light` in its own style sheet, linked after this one. */
+  /* What the browser draws itself (scrollbars, a select's list, a checkbox) is dark as the page is; a page in the
+     light theme (theme.js) is light, and an app whose page is always light says `color-scheme: light` in its own
+     style sheet, linked after this one. */
   color-scheme: dark;
   /* Every scrollbar of the page (inherited): a thumb mixed from the page's own two colours, over what lies under it. */
   scrollbar-color: color-mix(in srgb, var(--portail-text) 28%, var(--portail-bg)) transparent;
@@ -13,7 +14,20 @@
   --portail-line: var(--line, #3c3c3c);
   --portail-error: var(--error, #f48771);
 }
+/* The light theme (theme.js: `<html data-theme="light">`): what the browser draws itself is light with it. */
+:root[data-theme="light"] { color-scheme: light; }
 .portail-button { font-size: 1.1em; cursor: pointer; }
+/* The theme switch (theme.js): auto | light | dark as one segmented control, the chosen one lit. A page whose theme is
+   its host's (framed by a page of the same origin that has one) shows none: the host's switch decides. */
+.portail-theme { display: inline-flex; white-space: nowrap; }
+.portail-theme button { font: inherit; font-size: 0.85em; padding: 1px 7px; cursor: pointer; border-radius: 0; margin: 0;
+  background: var(--portail-panel); color: var(--portail-text); border: 1px solid var(--portail-line); opacity: 0.75; }
+.portail-theme button:first-child { border-radius: 4px 0 0 4px; }
+.portail-theme button:last-child { border-radius: 0 4px 4px 0; }
+.portail-theme button + button { border-left: none; }
+.portail-theme button.lit { opacity: 1; border-color: var(--portail-accent); color: var(--portail-accent); }
+.portail-theme button.lit + button { border-left: 1px solid var(--portail-accent); }
+:root[data-theme-host] .portail-theme { display: none; }
 /* The page once ⏻ has stopped its server and the browser would not close the tab, and while ↻ waits for the restarted
    server: the app's rows are gone, so the body is no longer whatever layout placed them. */
 body.exited { display: block; height: auto; padding: 2em; background: var(--portail-bg); color: var(--portail-text); }

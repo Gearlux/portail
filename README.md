@@ -150,6 +150,24 @@ The page loads the shell with relative addresses and names where ⏻ and ↻ go:
 `shell.css` also declares the page dark (`color-scheme: dark`) and draws every scrollbar from `--text` and `--bg`; a
 light page sets `color-scheme: light` in a style sheet linked after it.
 
+A page with a light and a dark theme loads `portail/theme.js` in its head, naming its app, and puts the switch where it
+wants it:
+
+```html
+<script src="portail/theme.js" data-app="demo"></script>
+…
+<span class="portail-theme" title="the page's theme: automatic follows the browser's own">
+  <button type="button" data-theme="auto">auto</button><button type="button" data-theme="light">light</button><button type="button" data-theme="dark">dark</button>
+</span>
+```
+
+The choice — *auto* (the browser's own `prefers-color-scheme`, followed as it changes; the default), *light* or
+*dark* — is kept in the browser (`localStorage`, `<app>:theme`) for every workspace of the app. The theme in force is
+`<html data-theme="dark|light">`: the page's style sheet holds a palette per theme (`:root` and
+`:root[data-theme="light"]`), and `shell.css` makes what the browser draws itself light with it. A page shown in a
+frame of a page of the same origin that has a theme — an app hosting another — follows the host's theme as it changes,
+and its own switch is hidden (`<html data-theme-host>`).
+
 `Portail.beforeLeaving = async (what) => true` lets the page ask its own question before ⏻ / ↻ (return `false` to
 stay); `Portail.toast` is how a refusal is said. `create_shell(server)` is a Flask app holding only the shell.
 
