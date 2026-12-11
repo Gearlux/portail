@@ -27,7 +27,7 @@ Depends on liquifai, loggair, confluid, flask and pyyaml; the MCP SDK only behin
 | `layout` | `checked_layout`, the layout's shape rule on the server |
 | `jobs` | `Job`, `Jobs`: background work with its progress and a stop |
 | `mcp` | `make_server`, `ServerChoice`, `Target`: the MCP server base (the server class is `liquifai.mcp.LLMSafeMCPServer`) |
-| `query` | the filter language, `checked_slices`, `random_seed`, `shuffled` |
+| `query` | the filter language, `checked_slices`, `random_seed`, `shuffled`, `ordered` |
 | `protocols` | `Extent`, `Canvas`, `Recording`, `Recordings`, `Opener` |
 
 Docs by topic: `serving.md` (the lifecycle commands), `layout.md`, `columns.md`, `payloads.md`, `jobs.md`, `mcp.md`,
@@ -198,6 +198,10 @@ Usage: [`docs/columns.md`](docs/columns.md), [`docs/payloads.md`](docs/payloads.
   `?<seed>` — `query.random_seed` reads it (a seed that is no whole number is a `QueryError`), `query.shuffled` places
   each item by a hash of the seed and its id, never its position. `Portail.sortOf` / `sortText` read and write the
   spelling; random is the word, never a glyph (§22; `tests/test_query.py::TestARandomSort`, `tests/test_sort.py`).
+- **A list is put in its sort's order by ONE rule** (`query.ordered(items, sort, value, key)`), never an app's own:
+  missing or empty last whichever the direction, a list by its first value, numbers (`numeric`: `"12"` and `True`
+  too) before texts whichever the direction, texts case ignored, equal values in the list's order
+  (`tests/test_ordered.py`).
 - **The tags menu WRITES the filter, by one rule** (`Portail.tagTerms(filter, word, how, key)`): `+` adds the word to
   the one `<key> has a, b` term (ANY of them), `−` writes `<key> != word`, a lit sign takes the word out, a word is
   never in both, every other term is kept in its place. A menu made again on the same button closes the one open

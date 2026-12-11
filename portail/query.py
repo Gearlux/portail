@@ -538,6 +538,58 @@ def shuffled(items: Iterable[Any], seed: int, key: Callable[[Any], Any] = str) -
     return sorted(items, key=place)
 
 
+def ordered(
+    items: Iterable[Any], sort: str, value: Callable[[Any, str], Any], key: Callable[[Any], Any] = str
+) -> List[Any]:
+    """``items`` in the order the sort text says — the one rule every list is sorted by.
+
+    ``""`` keeps the list's own order and ``-`` reverses it; ``?<seed>`` is :func:`shuffled` by ``key`` (an item's id);
+    ``[-]<name>`` places each item by ``value(item, name)``:
+
+    - a missing or empty value (``None``, ``""``, ``[]``) comes last whichever the direction;
+    - a list is placed by its first value;
+    - a number (:func:`numeric`: ``"12"`` and ``True`` are numbers) by its value, before every text whichever the
+      direction; a text by its words, case ignored;
+    - items of equal value keep the list's order.
+
+    Which names a list may be sorted by is the app's to say, before it asks.
+
+    Raises:
+        QueryError: a random sort whose seed is no whole number.
+    """
+    listed = list(items)
+    seed = random_seed(sort)
+    if seed is not None:
+        return shuffled(listed, seed, key=key)
+    text = str(sort or "").strip()
+    descending = text.startswith("-")
+    name = text[1:] if descending else text
+    if not name:
+        return listed[::-1] if descending else listed
+
+    def held(item: Any) -> Any:
+        found = value(item, name)
+        if isinstance(found, (list, tuple)):
+            found = found[0] if found else None
+        return None if found is None or found == "" else found
+
+    numbers: List[Tuple[float, Any]] = []
+    texts: List[Tuple[str, Any]] = []
+    missing: List[Any] = []
+    for item in listed:
+        found = held(item)
+        number = None if found is None else numeric(found)
+        if found is None:
+            missing.append(item)
+        elif number is not None:
+            numbers.append((number, item))
+        else:
+            texts.append((str(found).lower(), item))
+    numbers.sort(key=lambda pair: pair[0], reverse=descending)
+    texts.sort(key=lambda pair: pair[0], reverse=descending)
+    return [item for _, item in numbers] + [item for _, item in texts] + missing
+
+
 __all__ = [
     "NEGATED",
     "OPERATORS",
@@ -548,6 +600,7 @@ __all__ = [
     "entry_values",
     "flag_pairs",
     "numeric",
+    "ordered",
     "parse",
     "random_seed",
     "shuffled",

@@ -113,19 +113,27 @@ A list's sort is text, spelled the same in every app:
 | `-score` | by `score`, the highest first |
 | `?4821` | in a random order, the one the seed `4821` gives |
 
-A random order must stay the same while the page asks for the list page by page, and after a reload, so it carries a
-seed. The server orders by it with `random_seed` and `shuffled`:
+The server puts a list in that order with ONE call:
 
 ```python
-from portail.query import random_seed, shuffled
+from portail.query import ordered
 
-seed = random_seed(sort)            # 4821 for "?4821", None for any other sort; "?soon" is a QueryError
-if seed is not None:
-    ids = shuffled(ids, seed)       # rows: shuffled(rows, seed, key=lambda row: row["id"])
+rows = ordered(rows, sort, lambda row, key: row.get(key), key=lambda row: row["id"])
 ```
 
-Each item is placed by a hash of the seed and its id, never by its position. So the same seed gives the same order,
-and the items a filter keeps stay in the order they had among the others.
+`value(row, key)` answers what a row holds under a key; `key` answers its id, for a random order. The rule:
+
+- a missing or empty value (`None`, `""`, `[]`) comes last, whichever the direction;
+- a list is placed by its first value;
+- a number (`"12"` and `True` count) by its value, before every text whichever the direction; a text case ignored;
+- rows of equal value keep the list's order.
+
+Which keys a list may be sorted by is the app's to say before it asks.
+
+A random order must stay the same while the page asks for the list page by page, and after a reload, so it carries a
+seed: `random_seed(sort)` reads it (`4821` for `"?4821"`, `None` for any other sort; `"?soon"` is a `QueryError`) and
+`shuffled(items, seed, key)` places each item by a hash of the seed and its id, never by its position. So the same seed
+gives the same order, and the items a filter keeps stay in the order they had among the others.
 
 The page shows the sort as one control, `portail/sort.js` (load it after `portail/shell.js`): an entry per key, and
 ↓ ↑ random beside it.
