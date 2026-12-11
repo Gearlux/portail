@@ -19,7 +19,7 @@ Depends on liquifai, loggair, confluid, flask and pyyaml; the MCP SDK only behin
 | --- | --- |
 | `spec` | the seam: `AppSpec` (name, CLI module, default port, state folder, `"file"` or `"folder"` workspace, `Hooks`) and the `Served` protocol (`host`, `port`, `path`, `template`, `title`, `state_dir()`, `info()`; optionally `options`, `page`) |
 | `errors` | `PortailError` and the serving errors |
-| `serving` | discovery by identity, the registry, the workspaces opened before, stop, the port conflict, `--background`, the browser, `Server`; a workspace's folder (`workspace_folder`, `scratch_folder`) |
+| `serving` | discovery by identity, `app_specs` (every installed app's `AppSpec`, `portail.apps`), the registry, the workspaces opened before, stop, the port conflict, `--background`, the browser, `Server`; a workspace's folder (`workspace_folder`, `scratch_folder`) |
 | `types` | `Types`: the workspace types an app and other packages ship, by entry-point group |
 | `hosted` | `Hosted`: an app served under a prefix of another app's server; `HostTab`: the host's hold on one that may not be installed |
 | `cli` | `Lifecycle`, `add_lifecycle_commands`, `server_line`, `list_apps`, `main` |

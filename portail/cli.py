@@ -26,7 +26,7 @@ from liquifai.exceptions import ConfigNotFoundError
 
 from portail import serving
 from portail.errors import ServeError
-from portail.serving import Address, BrowserChoice
+from portail.serving import APPS_GROUP, Address, BrowserChoice
 from portail.spec import AppSpec, Served
 
 if TYPE_CHECKING:
@@ -755,9 +755,6 @@ def server_line(server: Dict[str, Any]) -> str:
     clickable)."""
     return f"{server['port']}  {server['label']}  http://{server['host']}:{server['port']}"
 
-
-#: The entry-point group an app names its :class:`AppSpec` under, so ``portail list`` finds it.
-APPS_GROUP = "portail.apps"
 
 app = LiquifyApp(name="portail", description="The apps built on portail, seen together.", strict_flags=True)
 

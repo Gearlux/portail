@@ -29,6 +29,7 @@ import urllib.request
 import webbrowser
 from dataclasses import dataclass
 from datetime import datetime
+from importlib.metadata import entry_points
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Literal, Optional, Tuple, Union, cast, get_args
 
@@ -343,6 +344,27 @@ def server_entry(host: str, port: int, meta: Dict[str, Any]) -> Dict[str, Any]:
         "pid": pid,
         "options": as_options(info.get("options")),
     }
+
+
+#: The entry-point group an app names its :class:`AppSpec` under, so every app built on portail finds it.
+APPS_GROUP = "portail.apps"
+
+
+def app_specs() -> List[AppSpec]:
+    """The :class:`AppSpec` of every installed app built on portail (``portail.apps`` entry points), by name. An entry
+    point that does not load as an AppSpec is left out (said in the log): one broken app never hides the others."""
+    found: List[AppSpec] = []
+    for entry in sorted(entry_points(group=APPS_GROUP), key=lambda one: one.name):
+        try:
+            spec = entry.load()
+        except Exception as exc:  # noqa: BLE001 - one app that does not load never hides the others
+            logger.debug(f"the app {entry.name} could not be loaded from {entry.value}: {exc}")
+            continue
+        if isinstance(spec, AppSpec):
+            found.append(spec)
+        else:
+            logger.debug(f"{entry.value} is no AppSpec: the app {entry.name} is left out")
+    return found
 
 
 def running_servers(spec: AppSpec) -> List[Dict[str, Any]]:

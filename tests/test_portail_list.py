@@ -126,3 +126,11 @@ def test_the_portail_command_is_installed_with_its_completion() -> None:
     project = tomllib.loads((PROJECT / "pyproject.toml").read_text())["project"]
     assert project["scripts"]["portail"] == "portail.cli:main"
     assert project["entry-points"]["liquifai.apps"]["portail"] == "portail.cli:app"
+
+
+def test_an_app_reads_every_installed_apps_spec_by_name_one_that_does_not_load_left_out(monkeypatch: Any) -> None:
+    broken = EntryPoint("broken", "tests.no_such_module:SPEC", "portail.apps")
+    no_spec = EntryPoint("nospec", "tests.demo_cli:KEPT", "portail.apps")
+    monkeypatch.setattr(serving, "entry_points", lambda *, group: [FOLDER, broken, no_spec, DEMO])
+
+    assert [spec.name for spec in serving.app_specs()] == ["demoapp", "folderapp"]
