@@ -25,7 +25,7 @@ Depends on liquifai, loggair, confluid, flask and pyyaml; the MCP SDK only behin
 | `web` | `shell` (`/api/meta`, ⏻, ↻, the workspaces opened before, `mount_shell`), `pages` (every open page told when its server goes and what its app publishes) |
 | `web/static/` | vanilla JS, no build step: `shell.js`, `server-events.js`, `layout.js`, `columns.js`, `payloads.js`, `slices.js`, `sort.js`, `tags.js`, `theme.js` (the page's theme) |
 | `layout` | `checked_layout`, the layout's shape rule on the server |
-| `jobs` | `Job`, `Jobs`: background work with its progress and a stop |
+| `jobs` | `Job`, `Jobs`: background work with its progress and a stop; `jobs.output` (`LoggedJobs`, `say`, `read`, `lines_in`, `teed`: what a job says, kept in a file), `jobs.history` (`History`: the ended jobs kept past a restart), `jobs.slow` (`Slow`: a slow request answered at once, followed by a job) |
 | `mcp` | `make_server`, `ServerChoice`, `Target`: the MCP server base (the server class is `liquifai.mcp.LLMSafeMCPServer`) |
 | `query` | the filter language, `checked_slices`, `random_seed`, `shuffled`, `ordered` |
 | `protocols` | `Extent`, `Canvas`, `Recording`, `Recordings`, `Opener` |
@@ -231,6 +231,11 @@ Usage: [`docs/jobs.md`](docs/jobs.md), [`docs/mcp.md`](docs/mcp.md).
   interrupting an op. One job per key; a second start answers the running one. `Jobs.forget` takes out only an
   ended job. `portail.jobs` imports no Flask and
   mounts no route (§19; `tests/test_jobs.py`).
+- **A job's output, its history and a slow answer are written once, here** (`jobs.output`, `jobs.history`,
+  `jobs.slow`), never an app's own: a job of `LoggedJobs` keeps what it says and how it ended in the file `log`
+  names; `History` keeps an ended job's line and drops its output with it; `Slow` runs one work per key and answers
+  within `WAIT_S` or names the job that follows it (`tests/test_job_output.py`, `tests/test_job_history.py`,
+  `tests/test_slow.py`).
 - **The MCP server is a CLIENT of the served page:** every tool answers in-band and never raises, never starts the
   app, and the process always starts. The user picks the server — `port`, else the SDK's `Resolve`/`Elicit` question,
   never the context's own `elicit()`; an "always" answer is kept per client name in

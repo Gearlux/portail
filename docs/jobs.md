@@ -81,3 +81,40 @@ portail mounts no route for jobs. An app routes two requests to its `Jobs`: the 
 — it is stopped first.
 
 Jobs live in the server's memory. A restart empties the list; what the jobs did stays.
+
+## What a job says
+
+`portail.jobs.output.LoggedJobs(log=...)` is a `Jobs` whose every job keeps what it says in the file `log(job)`
+names (`None`: nothing kept): the lines its work hands `output.say(job, text)`, the log lines its own thread writes
+at `INFO` and above, and how it ended (`done: <message>`, `stopped`, or the traceback and `failed: <why>`). A job
+that said nothing has no file, unless it failed.
+
+```python
+from portail.jobs import output
+
+jobs = output.LoggedJobs(log=lambda job: folder / f"{job.key}.log")
+jobs.start("export", "exporting", lambda job: output.say(job, "40 written"))
+```
+
+`output.read(file, since)` reads a file back as a page shows it: `{lines, partial, next, skipped}` — its last
+`TAIL` lines, or the lines after byte `since`; a progress bar is its last state, colours taken out.
+`output.lines_in(file)` counts its lines; `output.teed(command, file)` is `command` as a terminal runs it with its
+output copied into `file`.
+
+## Kept past a restart
+
+`portail.jobs.history.History(folder, part=...)` is one file in the workspace's folder, `jobs.jsonl`: hand
+`History.keep` to `Jobs(ended=...)` and every job that ended is a line of it (the last 500). `History.add(line)`
+keeps a line of the app's own (anything with a `key` and a `started`); `read()` answers them, `forget(key,
+started)` takes one out with its output, `log_file(key, started)` names the file a job's output is kept in, and
+`output(line)` says `{file, lines}` once it holds a line. A workspace whose jobs are of several parts names the
+field a line keeps its part in (`part="page"`): a part's outputs are kept in `jobs/<part>/`.
+
+## A slow answer
+
+A request whose work takes long holds a connection while it works, and a browser opens six per server for all its
+tabs. `portail.jobs.slow.Slow(jobs).answer(key, title, work, detail)` runs `work` in a thread of its own and waits
+half a second: `(True, answer)` when it answered, else `(False, state)` — the state of the job that follows it,
+which the route answers with a 202 while the page asks again. One work runs per key; the first ask once it ended
+takes its answer (or its refusal, raised again), and the job leaves the list. A following job's key starts with
+`slow.KEY`, so an app keeps it in no history.
