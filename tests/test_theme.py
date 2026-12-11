@@ -1,8 +1,8 @@
 """The page's theme: automatic, light or dark, chosen by the switch and kept in the browser per app.
 
-A page loads ``portail/theme.js`` in its head with ``data-app``; the theme in force is ``<html data-theme>``. A page in a
-frame of a same-origin page that has a theme follows THAT page's theme and hides its own switch. The script lives in the
-page, so it is proven in a real one: a demo page with a switch, and a host page framing it.
+A page loads ``portail/theme.js`` in its head with ``data-app``; the theme in force is ``<html data-theme>``. A page in
+a frame of a same-origin page that has a theme follows THAT page's theme and hides its own switch. The script lives in
+the page, so it is proven in a real one: a demo page with a switch, and a host page framing it.
 """
 
 import threading
@@ -14,7 +14,6 @@ from flask import Flask
 from portail.serving import Server
 from portail.web import mount_shell
 from tests.browsers import chromium_page
-
 from tests.demo_cli import DEMO_SPEC, DemoWorkspace
 
 SWITCH = """<span class="portail-theme"><button type="button" data-theme="auto">auto</button>\
@@ -28,7 +27,8 @@ def _page(app: str, body: str = "", shell: bool = True) -> str:
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>theme</title>
 <link rel="stylesheet" href="portail/shell.css">
-<style>:root {{ --bg: #111111; }} :root[data-theme="light"] {{ --bg: #fafafa; }} body {{ background: var(--bg); }}</style>
+<style>:root {{ --bg: #111111; }} :root[data-theme="light"] {{ --bg: #fafafa; }}
+body {{ background: var(--bg); }}</style>
 <script src="portail/theme.js" data-app="{app}"></script></head>
 <body><header id="top">{SWITCH}</header>{body}
 {start if shell else ""}
