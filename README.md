@@ -65,7 +65,10 @@ class DemoWorkspace:
     def __init__(self, path: str = "", template: str = "", port: int = 8710) -> None:
         self.host, self.port, self.path, self.template, self.title = "127.0.0.1", port, path, template, "workspace"
 
-    def state_dir(self) -> Path: ...             # its folder (a never-saved one: a temp folder); cheap, never raises
+    def state_dir(self) -> Path:                 # its folder (a never-saved one: a temp folder); cheap, never raises
+        if not self.path and self._scratch is None:
+            self._scratch = serving.scratch_folder("demoapp-")
+        return serving.workspace_folder(self.path, self._scratch)
 
     def info(self) -> dict:                      # what /api/meta answers under "workspace"
         return {"path": self.path, "template": self.template, "state_dir": str(self.state_dir()), "dirty": False}
@@ -75,6 +78,11 @@ class DemoWorkspace:
 none). A workspace class registered with confluid (`@configurable`) takes the app's name there,
 `@configurable(name="DemoappWorkspace")`: `portail list` loads every installed app's spec in one process, and two
 classes registered under one name replace each other. `info()["dirty"]` with a `path` makes ⏻ and ↻ ask before losing unsaved changes.
+
+A workspace TYPE is `<type>.yaml` beside the folder `<type>/` of its graphs. `portail.types.Types(group, own)` finds
+them: the app's own folder first, then each folder another package names under the entry-point group
+(`[project.entry-points."demoapp.workspaces"] mypkg = "mypkg.types"`) — `names()`, `file(name)`, `description(name)`
+(the type file's first line after its dash), `folders()`.
 
 ### 3. Add the lifecycle commands to the app's own CLI
 

@@ -149,6 +149,28 @@ def identity_label(identity: str) -> str:
     return identity or "the workspace"
 
 
+# -- a workspace's own folder ---------------------------------------------------------------------------------------
+
+
+def scratch_folder(prefix: str) -> Path:
+    """A new temporary folder for a never-saved workspace, named ``<prefix>…`` (the app's name and a dash)."""
+    return Path(tempfile.mkdtemp(prefix=prefix))
+
+
+def workspace_folder(path: str, scratch: Optional[Path]) -> Path:
+    """The folder a workspace keeps its state in — what :meth:`Served.state_dir` answers.
+
+    ``<path>.d`` beside a saved workspace's file; ``scratch`` (its :func:`scratch_folder`) for a never-saved one.
+    Made on the way; a place that cannot be made (read-only) is answered all the same and logged. Never raises.
+    """
+    folder = Path(path + ".d") if path else cast(Path, scratch)
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:  # a read-only place: said when something is written there
+        logger.debug(f"cannot make the workspace folder {folder}: {exc}")
+    return folder
+
+
 # -- where a detached child runs and logs ---------------------------------------------------------------------------
 
 

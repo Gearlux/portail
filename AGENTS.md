@@ -9,7 +9,8 @@ Rules only. The reasons and measurements are the records of [`docs/architecture.
 The framework a workspace web app is built on, package `portail`: an app serves ONE object (its workspace) behind a
 Flask page and is managed from the command line, and portail holds everything that does not depend on what the
 workspace holds. Entry points: `portail.cli.add_lifecycle_commands` (an app's `open`, `workspace`, `stop`, `restart`,
-`list`), the `portail` command (`portail list`: every installed app's running servers) and `web.mount_shell`.
+`list`), the `portail` command (`portail list`: every installed app's running servers), `web.mount_shell` and
+`types.Types`.
 Depends on liquifai, loggair, confluid, flask and pyyaml; the MCP SDK only behind the `mcp` extra.
 
 ## Structure
@@ -18,7 +19,8 @@ Depends on liquifai, loggair, confluid, flask and pyyaml; the MCP SDK only behin
 | --- | --- |
 | `spec` | the seam: `AppSpec` (name, CLI module, default port, state folder, `"file"` or `"folder"` workspace, `Hooks`) and the `Served` protocol (`host`, `port`, `path`, `template`, `title`, `state_dir()`, `info()`; optionally `options`, `page`) |
 | `errors` | `PortailError` and the serving errors |
-| `serving` | discovery by identity, the registry, the workspaces opened before, stop, the port conflict, `--background`, the browser, `Server` |
+| `serving` | discovery by identity, the registry, the workspaces opened before, stop, the port conflict, `--background`, the browser, `Server`; a workspace's folder (`workspace_folder`, `scratch_folder`) |
+| `types` | `Types`: the workspace types an app and other packages ship, by entry-point group |
 | `cli` | `Lifecycle`, `add_lifecycle_commands`, `server_line`, `list_apps`, `main` |
 | `web` | `shell` (`/api/meta`, ⏻, ↻, the workspaces opened before, `mount_shell`), `pages` (every open page told when its server goes and what its app publishes) |
 | `web/static/` | vanilla JS, no build step: `shell.js`, `server-events.js`, `layout.js`, `columns.js`, `payloads.js`, `slices.js`, `sort.js`, `tags.js`, `theme.js` (the page's theme) |
@@ -134,6 +136,14 @@ Usage: [`docs/serving.md`](docs/serving.md).
   `tests/test_folder_workspace.py`).
 - **An undeclared option is refused:** an app's CLI is `LiquifyApp(strict_flags=True)`, and so is portail's own (§12;
   `tests/test_cli.py::TestAnUnknownOptionIsRefused`).
+
+### A workspace's types and folder
+
+- **A workspace type is found in ONE way** (`types.Types(group, own)`): `<type>.yaml` beside `<type>/`, the app's own
+  folder first, then each package's under the entry-point group in name order; an entry that does not load is logged
+  and skipped, the entry points read once per `Types` (`tests/test_types.py`).
+- **A workspace's folder is `<file>.d` beside its file, else its scratch folder** (`serving.workspace_folder`,
+  `scratch_folder`): made on the way, never raising (`tests/test_workspace_folder.py`).
 
 ### The page's shell
 
