@@ -75,8 +75,9 @@ newest first. `job.state()` is one of them:
 `status` is one word: `running`, then `done`, `stopped` or `failed`. A work that raises ends its job `failed`:
 `error` is `ValueError: the text`, and `message` is `<title> failed: the text`.
 
-portail mounts no route for jobs. An app routes two requests to its `Jobs`: the list, and the stop by id.
-`jobs.get(id)` and `jobs.stop(id)` raise a `KeyError` naming the jobs there are for an id nobody has.
+The page asks two routes, the same in every app: `portail.web.mount_jobs(app, lambda: jobs)` adds `GET api/jobs`
+(`{"jobs": [state…]}`) and `DELETE api/jobs/<id>` (the stop: `{"job": state}`, a 404 `{"error"}` for an id nobody
+has). `portail.jobs` itself imports no Flask. `jobs.get(id)` and `jobs.stop(id)` raise a `KeyError` naming the jobs there are for an id nobody has.
 `jobs.forget(id)` takes an ended job out of the list (a page's "remove it"); a job still running is a `ValueError`
 — it is stopped first.
 

@@ -22,7 +22,7 @@ Depends on liquifai, loggair, confluid, flask and pyyaml; the MCP SDK only behin
 | `serving` | discovery by identity, the registry, the workspaces opened before, stop, the port conflict, `--background`, the browser, `Server`; a workspace's folder (`workspace_folder`, `scratch_folder`) |
 | `types` | `Types`: the workspace types an app and other packages ship, by entry-point group |
 | `cli` | `Lifecycle`, `add_lifecycle_commands`, `server_line`, `list_apps`, `main` |
-| `web` | `shell` (`/api/meta`, ⏻, ↻, the workspaces opened before, `mount_shell`), `pages` (every open page told when its server goes and what its app publishes) |
+| `web` | `shell` (`/api/meta`, ⏻, ↻, the workspaces opened before, `mount_shell`), `jobs` (`mount_jobs`: the jobs' two routes), `pages` (every open page told when its server goes and what its app publishes) |
 | `web/static/` | vanilla JS, no build step: `shell.js`, `server-events.js`, `layout.js`, `columns.js`, `payloads.js`, `slices.js`, `sort.js`, `tags.js`, `theme.js` (the page's theme) |
 | `layout` | `checked_layout`, the layout's shape rule on the server |
 | `jobs` | `Job`, `Jobs`: background work with its progress and a stop; `jobs.output` (`LoggedJobs`, `say`, `read`, `lines_in`, `teed`: what a job says, kept in a file), `jobs.history` (`History`: the ended jobs kept past a restart), `jobs.slow` (`Slow`: a slow request answered at once, followed by a job) |
@@ -229,8 +229,10 @@ Usage: [`docs/jobs.md`](docs/jobs.md), [`docs/mcp.md`](docs/mcp.md).
 - **A job is stopped only by its own work:** `Jobs.stop` sets a flag and answers; `stopped` is set by a work that
   READ the flag (`stop_asked`) or was thrown out by `check_stop()` — never by the stop itself, never by
   interrupting an op. One job per key; a second start answers the running one. `Jobs.forget` takes out only an
-  ended job. `portail.jobs` imports no Flask and
-  mounts no route (§19; `tests/test_jobs.py`).
+  ended job. `portail.jobs` imports no Flask and mounts no route (§19; `tests/test_jobs.py`).
+- **The jobs' routes are portail's, the same in every app:** an app mounts `web.mount_jobs(app, jobs)` — `GET
+  api/jobs` → `{jobs}`, `DELETE api/jobs/<id>` → `{job}`, a 404 `{error}` for an id nobody has — and never writes its
+  own; a page, a host and a list of every app's jobs ask them alike (`tests/test_jobs_routes.py`).
 - **A job's output, its history and a slow answer are written once, here** (`jobs.output`, `jobs.history`,
   `jobs.slow`), never an app's own: a job of `LoggedJobs` keeps what it says and how it ended in the file `log`
   names; `History` keeps an ended job's line and drops its output with it; `Slow` runs one work per key and answers

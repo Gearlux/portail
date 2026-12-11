@@ -212,7 +212,8 @@ each entry carries `host`, `port`, `label`, `identity`, `path`, `template`, `sta
 
 - **Jobs**: `portail.jobs.Jobs().start(key, title, work)` runs `work(job)` in a thread of its own; the work steps
   the job (`job.step()`), reads the stop between items (`job.stop_asked`, or `job.check_stop()`), and `Jobs.list()`
-  is what the app's page polls. `portail.jobs.output.LoggedJobs` keeps what each job says in a file,
+  is what the app's page polls, through the two routes `portail.web.mount_jobs(app, lambda: jobs)` adds (`GET
+  api/jobs`, `DELETE api/jobs/<id>`). `portail.jobs.output.LoggedJobs` keeps what each job says in a file,
   `portail.jobs.history.History` its ending past a restart, `portail.jobs.slow.Slow` answers a slow request at once
   and follows the work with a job. See [docs/jobs.md](https://github.com/Gearlux/portail/blob/main/docs/jobs.md).
 - **MCP server base** (`pip install portail[mcp]`): `portail.mcp.make_server(spec, instructions)` and
