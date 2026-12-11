@@ -4,19 +4,21 @@
 app, the same in every app — so a page, another app hosting this one, or a list of every app's jobs asks them alike.
 """
 
-from typing import Any, Callable
+from typing import Any, Callable, TypeVar
 
-from flask import Flask, jsonify
+from flask import Blueprint, Flask, jsonify
 
 from portail.jobs import Jobs
 
+Routes = TypeVar("Routes", Flask, Blueprint)
 
-def mount_jobs(app: Flask, jobs: Callable[[], Jobs]) -> Flask:
+
+def mount_jobs(app: Routes, jobs: Callable[[], Jobs]) -> Routes:
     """Add the jobs' routes to ``app``: ``GET api/jobs`` → ``{jobs: [state…]}``, ``DELETE api/jobs/<id>`` → ``{job:
     state}`` (the stop asked), a 404 ``{error}`` naming the jobs there are for an id nobody has.
 
     Args:
-        app: The app's Flask app.
+        app: The app's Flask app, or the blueprint it serves its routes on.
         jobs: Answers the app's :class:`~portail.jobs.Jobs` now.
     """
 

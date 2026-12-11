@@ -2,7 +2,7 @@
 
 import time
 
-from flask import Flask
+from flask import Blueprint, Flask
 
 from portail.jobs import Job, Jobs
 from portail.web import mount_jobs
@@ -41,3 +41,12 @@ class TestTheJobsRoutes:
         held_now["jobs"].start("k", "K", lambda job: None).wait(5)
 
         assert len(client.get("/api/jobs").get_json()["jobs"]) == 1
+
+    def test_a_blueprint_takes_them_as_an_app_does(self) -> None:
+        jobs = Jobs()
+        blueprint = Blueprint("studio", "demo")
+        app = Flask("demo")
+        app.register_blueprint(mount_jobs(blueprint, lambda: jobs), url_prefix="/studio")
+        jobs.start("k", "K", lambda job: None).wait(5)
+
+        assert len(app.test_client().get("/studio/api/jobs").get_json()["jobs"]) == 1
