@@ -21,6 +21,7 @@ Depends on liquifai, loggair, confluid, flask and pyyaml; the MCP SDK only behin
 | `errors` | `PortailError` and the serving errors |
 | `serving` | discovery by identity, the registry, the workspaces opened before, stop, the port conflict, `--background`, the browser, `Server`; a workspace's folder (`workspace_folder`, `scratch_folder`) |
 | `types` | `Types`: the workspace types an app and other packages ship, by entry-point group |
+| `hosted` | `Hosted`: an app served under a prefix of another app's server; `HostTab`: the host's hold on one that may not be installed |
 | `cli` | `Lifecycle`, `add_lifecycle_commands`, `server_line`, `list_apps`, `main` |
 | `web` | `shell` (`/api/meta`, ⏻, ↻, the workspaces opened before, `mount_shell`), `jobs` (`mount_jobs`: the jobs' two routes), `pages` (every open page told when its server goes and what its app publishes) |
 | `web/static/` | vanilla JS, no build step: `shell.js`, `server-events.js`, `layout.js`, `columns.js`, `payloads.js`, `slices.js`, `sort.js`, `tags.js`, `theme.js` (the page's theme) |
@@ -230,6 +231,11 @@ Usage: [`docs/jobs.md`](docs/jobs.md), [`docs/mcp.md`](docs/mcp.md).
   READ the flag (`stop_asked`) or was thrown out by `check_stop()` — never by the stop itself, never by
   interrupting an op. One job per key; a second start answers the running one. `Jobs.forget` takes out only an
   ended job. `portail.jobs` imports no Flask and mounts no route (§19; `tests/test_jobs.py`).
+- **An app hosted in another app's server is a `Hosted`** (`portail.hosted`), never a mount of the app's own: the
+  prefix stripped and carried in `SCRIPT_NAME`, its workspace file in the host's folder (`FILE`, one per type),
+  opened on first use, every refusal the host's error class and a 404 in its words. The app says only `_open`,
+  `_leave` and `_forget`. A host whose hosted app is optional holds it in a `HostTab`, made once the package is
+  found (`tests/test_hosted.py`).
 - **A server loads Arrow on its own thread before it answers** (`Server.serve`, `_claim_arrow`): Arrow's allocator
   binds to the thread that first loads it, and a request thread is short-lived. An app never claims it itself;
   Arrow missing is no error (`tests/test_arrow_claimed.py`).

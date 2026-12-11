@@ -208,7 +208,7 @@ workspace: it opens what it names.
 each entry carries `host`, `port`, `label`, `identity`, `path`, `template`, `state_dir` and `pid`.
 `portail.serving.post_json` / `get_json` talk to one of them, with every failure one `ServeError` line.
 
-## Jobs, the MCP server base, the filter language, the protocols
+## Jobs, the MCP server base, the filter language, hosting, the protocols
 
 - **Jobs**: `portail.jobs.Jobs().start(key, title, work)` runs `work(job)` in a thread of its own; the work steps
   the job (`job.step()`), reads the stop between items (`job.stop_asked`, or `job.check_stop()`), and `Jobs.list()`
@@ -226,6 +226,11 @@ each entry carries `host`, `port`, `label`, `identity`, `path`, `template`, `sta
   (`Portail.slices`) draws them as chips beside the page's filter. A list's sort is `[-]<key>` or `?<seed>` (a
   random order: `random_seed`, `shuffled`), drawn by `portail/sort.js` (`Portail.sort`) as an entry per key with
   ↓ ↑ random beside it. See [docs/query.md](https://github.com/Gearlux/portail/blob/main/docs/query.md).
+- **One app hosted in another**: subclass `portail.hosted.Hosted` and say how its workspace opens (`_open(chosen,
+  file)` → the workspace and its WSGI app) and how it is left (`_leave`, `_forget`). The host wraps its own WSGI app
+  with `hosted.mounted(app.wsgi_app)`: requests under the prefix are the hosted app's, with the prefix carried in
+  `SCRIPT_NAME`. A host for which the app is optional holds it in a `HostTab(module, missing, make, prefix,
+  refusal)`, made the first time it is used and refused in the host's words when the package is missing.
 - **Protocols**: `portail.protocols` holds the structural `Canvas`, `Recording`, `Recordings` and `Opener` a domain
   package implements without importing the app.
 
