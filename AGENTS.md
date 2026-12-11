@@ -230,6 +230,9 @@ Usage: [`docs/jobs.md`](docs/jobs.md), [`docs/mcp.md`](docs/mcp.md).
   READ the flag (`stop_asked`) or was thrown out by `check_stop()` — never by the stop itself, never by
   interrupting an op. One job per key; a second start answers the running one. `Jobs.forget` takes out only an
   ended job. `portail.jobs` imports no Flask and mounts no route (§19; `tests/test_jobs.py`).
+- **A server loads Arrow on its own thread before it answers** (`Server.serve`, `_claim_arrow`): Arrow's allocator
+  binds to the thread that first loads it, and a request thread is short-lived. An app never claims it itself;
+  Arrow missing is no error (`tests/test_arrow_claimed.py`).
 - **The jobs' routes are portail's, the same in every app:** an app mounts `web.mount_jobs(app, jobs)` — `GET
   api/jobs` → `{jobs}`, `DELETE api/jobs/<id>` → `{job}`, a 404 `{error}` for an id nobody has — and never writes its
   own; a page, a host and a list of every app's jobs ask them alike (`tests/test_jobs_routes.py`).

@@ -149,6 +149,19 @@ def identity_label(identity: str) -> str:
     return identity or "the workspace"
 
 
+def _claim_arrow() -> None:
+    """Load Arrow on the thread that serves, before a request runs on a thread of its own.
+
+    Arrow's bundled allocator binds to the thread that first loads it. A dataset first read in a short-lived request
+    thread would leave it bound to a dead one, and the next request crashes the whole server with no traceback. Arrow
+    missing is no error: it is a dependency of what an app reads, not of portail.
+    """
+    try:
+        import pyarrow  # noqa: F401
+    except ImportError:
+        logger.trace("no pyarrow: nothing to claim")
+
+
 # -- a workspace's own folder ---------------------------------------------------------------------------------------
 
 
@@ -1521,8 +1534,9 @@ class Server:
         app reachable here — is already true. Hand them the URL and return. A port held by anything else is a
         :class:`~portail.errors.PortInUseError`.
 
-        ``Hooks.starting`` runs before the app answers. Ctrl+C (SIGINT), SIGTERM — what ``stop`` and ``restart`` send —
-        and SIGHUP (the terminal closed) all end ``app.run`` the same way, and the way out tells every open page FIRST
+        Arrow is loaded first, on this thread (:func:`_claim_arrow`). ``Hooks.starting`` runs before the app answers.
+        Ctrl+C (SIGINT), SIGTERM — what ``stop`` and ``restart`` send — and SIGHUP (the terminal closed) all end
+        ``app.run`` the same way, and the way out tells every open page FIRST
         (``portail.web.pages.tell_pages_leaving``), then runs ``Hooks.leaving``. A kill -9 or a crash cannot keep
         anything.
         """
@@ -1540,6 +1554,7 @@ class Server:
                 )
             print(self.already_running_report(running))
             return
+        _claim_arrow()
         run_hook(self.spec, "starting", self.spec.hooks.starting, served)
         app = self.app()
         logger.info(f"{name}: serving {served.title!r} on {self.url()}  — {_where(served)}")
