@@ -68,10 +68,12 @@ reported a running server as stopped.
 **Decision.** `pids_listening` asks `ss` first and `lsof` as the fallback; neither answering is an error, never an
 empty port. `stop_port` sends SIGTERM to those pids and SIGKILL after `_STOP_WAIT_SECONDS` (30 s), polling every
 0.2 s. Nothing is ever found by `ps`. The wait is 30 s because 5 s was too short: measured on a machine with a load
-average of 28 on 12 cores, a restart SIGKILLed a server that was still keeping its unsaved work on the way out.
+average of 28 on 12 cores, a restart SIGKILLed a server that was still keeping its unsaved work on the way out. Each
+lookup may take `_LOOKUP_SECONDS` (30 s) for the same reason: `lsof` walks every process's open files, and on a busy
+machine one took 7.7 s — cut off at 5 s, a restart could not look up the port and left the old server running.
 
 **Consequences.** A process that binds no port outlives every stop; its life is whoever started it. Only a server
-that ignores SIGTERM pays the full wait. Pins: `tests/test_pids_listening.py`,
+that ignores SIGTERM pays the full wait, and only a hung lookup the full 30 s before it is said. Pins: `tests/test_pids_listening.py`,
 `tests/test_stop_choice.py::TestAStopSignalsOnlyTheServersItStops`, `::TestTheSignalsAStopSends`.
 
 **Example.**

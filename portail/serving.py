@@ -96,6 +96,11 @@ _BUSY_PROBE_SECONDS = 10.0
 #: mid-write. A server that exits sooner ends the wait sooner; only one that ignores SIGTERM waits it out.
 _STOP_WAIT_SECONDS = 30.0
 
+#: How long a lookup of who listens on a port (``ss``, ``lsof``) may take (seconds). ``lsof`` walks every process's
+#: open files: on a busy machine one took 7.7 s, and the 5 s this once was cut it off — a restart then could not look
+#: up the port and left the old server running. A tool that answers sooner ends the wait sooner.
+_LOOKUP_SECONDS = 30.0
+
 #: The environment words (``AppSpec.env``) a start hands to the child it starts.
 CONTINUE_FOLDER = "continue_folder"
 PREPARED = "prepared"
@@ -796,7 +801,7 @@ def _ss_pids(port: int) -> Optional[List[int]]:
     "cannot say", not "nothing".
     """
     out = subprocess.run(
-        ["ss", "-ltnpH", f"sport = :{port}"], capture_output=True, text=True, timeout=5, check=True
+        ["ss", "-ltnpH", f"sport = :{port}"], capture_output=True, text=True, timeout=_LOOKUP_SECONDS, check=True
     ).stdout
     lines = [line for line in out.splitlines() if line.strip()]
     pids = sorted({int(pid) for line in lines for pid in re.findall(r"pid=(\d+)", line)})
@@ -805,7 +810,10 @@ def _ss_pids(port: int) -> Optional[List[int]]:
 
 def _lsof_pids(port: int) -> List[int]:
     out = subprocess.run(
-        ["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-Fp"], capture_output=True, text=True, timeout=5
+        ["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-Fp"],
+        capture_output=True,
+        text=True,
+        timeout=_LOOKUP_SECONDS,
     ).stdout
     return sorted({int(line[1:]) for line in out.splitlines() if line.startswith("p") and line[1:].isdigit()})
 

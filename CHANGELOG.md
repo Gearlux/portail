@@ -14,6 +14,11 @@ All notable changes to this project are documented here. The format follows
   makes the browser's own parts light in the light theme. A page in a frame of a same-origin page with a theme follows
   that page's theme and hides its own switch.
 
+### Fixed
+- **A stop or restart on a busy machine finds its server:** the lookup of who listens on the port waits up to 30 s
+  instead of 5 s. `lsof` took 7.7 s on a loaded machine; cut off, a restart said it could not look up the port and
+  left the old server running.
+
 ## [0.1.0a4] — 2026-12-07
 
 ### Changed

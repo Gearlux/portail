@@ -76,6 +76,21 @@ def test_no_tool_able_to_answer_is_said_not_read_as_a_free_port(monkeypatch: pyt
         serving.pids_listening(8792)
 
 
+def test_a_slow_lsof_on_a_busy_machine_is_waited_for(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``lsof`` walks every process's open files: measured on a busy Mac (four test suites at once), one lookup took
+    7.7 s, and a restart cut off at 5 s said it could not look up the port and left the old server running."""
+
+    def run(argv: List[str], **kwargs: Any) -> SimpleNamespace:
+        if argv[0] != "lsof":
+            raise FileNotFoundError(argv[0])
+        if kwargs["timeout"] < 7.7:  # the lookup as slow as measured: cut off by a shorter wait
+            raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+        return SimpleNamespace(stdout="p5\n", returncode=0)
+
+    monkeypatch.setattr(serving.subprocess, "run", run)
+    assert serving.pids_listening(8792) == [5]
+
+
 def test_a_listener_without_a_pid_twice_is_said(monkeypatch: pytest.MonkeyPatch) -> None:
     _tools(monkeypatch, {"ss": _SS_LINE_NO_PID, "lsof": subprocess.TimeoutExpired("lsof", 5)})
     with pytest.raises(ServeError, match="ss: showed a listener without its pid; lsof: timed out"):
