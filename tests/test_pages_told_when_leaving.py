@@ -362,9 +362,24 @@ class TestTellingTheServer:
 LEAVING_WAIT_S = 60.0
 
 
+def _answered(port: int) -> None:
+    """One more request, answered: the server's loop has accepted it, so it is past the accept of the stream opened
+    before. A signal landing while the loop is still inside that accept — the stream's thread started and greeting
+    already, on a busy machine — makes ``socketserver`` shut that very connection (``_handle_request_noblock``'s bare
+    ``except``): the page then sees its stream drop with no ``leaving`` (measured under load: 28 of 36 runs, 0 of 48
+    with this request)."""
+    other = http.client.HTTPConnection("127.0.0.1", port, timeout=LEAVING_WAIT_S)
+    try:
+        other.request("GET", "/api/meta")
+        other.getresponse().read()
+    finally:
+        other.close()
+
+
 def _read_leaving(port: int, before: Any) -> Dict[str, Any]:
-    """Open the event stream of the server on ``port``, run ``before()``, and answer the ``leaving`` it sends — or
-    fail, with every line read, once ``LEAVING_WAIT_S`` have passed."""
+    """Open the event stream of the server on ``port``, wait until the server is past its accept (:func:`_answered`),
+    run ``before()``, and answer the ``leaving`` it sends — or fail, with every line read, once ``LEAVING_WAIT_S``
+    have passed."""
     deadline = time.monotonic() + LEAVING_WAIT_S
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=LEAVING_WAIT_S)
     lines: List[str] = []
@@ -390,6 +405,7 @@ def _read_leaving(port: int, before: Any) -> Dict[str, Any]:
 
         while not lines or lines[-1] != "":  # the greeting, up to its blank line
             readline()
+        _answered(port)
         before()
         while True:
             line = readline()
