@@ -77,6 +77,17 @@ class TestOneJob:
         )
         assert kept.log_file("k", "t", "my page").parent == tmp_path / "jobs" / "my%20page"
 
+    def test_a_key_longer_than_a_file_name_may_be_still_has_a_file_of_its_own(self, tmp_path: Path) -> None:
+        """A key may hold a whole path; two that differ only at their end are two files."""
+        kept, started = History(lambda: tmp_path), "2026-12-11T10:00:00"
+        path = "evaluate:file:///" + "a long folder/" * 20
+        files = [kept.log_file(path + name, started) for name in ("one", "two", "one")]
+        assert files[0] == files[2] != files[1]
+        for file in files:
+            file.parent.mkdir(exist_ok=True)
+            file.write_text("said\n")
+        assert kept.output({"key": path + "one", "started": started}) == {"file": str(files[0]), "lines": 1}
+
     def test_its_output_is_named_once_it_holds_a_line(self, tmp_path: Path) -> None:
         kept = History(lambda: tmp_path)
         line: Any = {"key": "k", "started": "t"}

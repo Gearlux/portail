@@ -15,6 +15,8 @@ All notable changes to this project are documented here. The format follows
   that page's theme and hides its own switch.
 
 ### Fixed
+- **A job whose key is long keeps its output:** its file was named by the whole key, so a key holding a long path failed
+  the job with *File name too long*. Such a name is now cut and ends in a digest of the key; the others stay as they were.
 - **A stop or restart on a busy machine finds its server:** the lookup of who listens on the port waits up to 30 s
   instead of 5 s. `lsof` took 7.7 s on a loaded machine; cut off, a restart said it could not look up the port and
   left the old server running.

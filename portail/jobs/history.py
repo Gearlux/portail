@@ -13,6 +13,7 @@ part="page")``): a part's outputs are kept in ``jobs/<part>/``, and a line is to
 and when it started.
 """
 
+import hashlib
 import json
 import threading
 from pathlib import Path
@@ -26,6 +27,8 @@ FILE = "jobs.jsonl"
 LOGS = "jobs"
 #: The lines the file keeps; the oldest are dropped.
 KEPT = 500
+#: The longest name a file may have on the disks in use, in characters of an output's name (all of them ASCII).
+NAME_MOST = 255
 
 
 class History:
@@ -71,11 +74,15 @@ class History:
 
     def log_file(self, key: str, started: str, part: str = "") -> Path:
         """The file the job ``key`` of ``part``, started at ``started``, keeps its output in — whether it holds any or
-        not."""
+        not. A key too long for a file's name is cut, a digest of the whole of it in its place."""
         folder = self._folder() / LOGS
         if part:
             folder = folder / quote(part, safe="")
-        return folder / f"{quote(key, safe='-_.')}@{quote(started, safe='-_.')}.log"
+        name, ending = quote(key, safe="-_."), f"@{quote(started, safe='-_.')}.log"
+        if len(name) + len(ending) > NAME_MOST:
+            digest = f"~{hashlib.sha256(key.encode('utf-8')).hexdigest()[:16]}"
+            name = name[: NAME_MOST - len(ending) - len(digest)] + digest
+        return folder / f"{name}{ending}"
 
     def forget(self, key: str, started: str, part: str = "") -> int:
         """Take out every line of the job ``key`` of ``part`` started at ``started``, and its output; answer how many
