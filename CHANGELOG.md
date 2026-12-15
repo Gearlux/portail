@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **A scatter draws lines over its points and shades stretches of its x axis** (`lines`, `bands` of the payload), each
+  named in the legend.
 - **`Jobs.forget(id)`** takes an ended job out of the list (a page's "remove it"); a running one is a `ValueError`.
 - **A light, a dark and an automatic theme** (`portail/theme.js`): a page loads it in its head with `data-app`, and
   any `.portail-theme` element's `auto` / `light` / `dark` buttons choose; the choice is kept in the browser per app

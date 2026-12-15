@@ -15,7 +15,10 @@
 //           {columns: [], matrix: {rows: {title, labels}, columns: {title, labels}, values: [[…]]}}
 //   series  {x: {label, unit, values, step}, y: {label, unit}, lines: [{name, values}]}
 //                                                                     `step`: each x is the start of a bin
-//   scatter {x: {label, unit, values}, y: {…}, ids: […], value: {label, values} | null}
+//   scatter {x: {label, unit, values}, y: {…}, ids: […], value: {label, values} | null,
+//            lines: [{name, x: […], y: […]}], bands: [{low, high, label}]}
+//                                                                     both optional: lines over the points, stretches
+//                                                                     of x shaded behind them, each named over it
 //
 // A series or a scatter is drawn as a chart with both axes: the y axis' name and unit over the plot and its ticks at
 // its left, the x axis' ticks and its name and unit under it, a grid line through every tick, and the names of the
@@ -169,22 +172,41 @@
   }
 
   function scatter(p, colour) {
-    const [x0, xw] = span(p.x.values);
-    const [y0, yh] = span(p.y.values);
+    const over = p.lines || [];
+    const bands = p.bands || [];
+    const [x0, xw] = span([p.x.values, ...over.map((line) => line.x), bands.flatMap((band) => [band.low, band.high])].flat());
+    const [y0, yh] = span([p.y.values, ...over.map((line) => line.y)].flat());
+    const across = (v) => PAD + ((W - 2 * PAD) * (v - x0)) / xw;
+    const up = (v) => H - PAD - ((H - 2 * PAD) * (v - y0)) / yh;
     const by = p.value ? p.value.values.map((v) => String(v)) : [];
-    const classes = [...new Set(by)];
+    const classes = [...new Set([...by, ...over.map((line) => line.name)])];
     const fill = (i) => (p.value ? colour(p.value.label, classes, by[i]) : PALETTE[0]);
     const points = p.ids.map((id, i) => {
       const [x, y] = [p.x.values[i], p.y.values[i]];
       if (!finite(x) || !finite(y)) return "";
       const what = `${id}: ${shown(x)} × ${shown(y)}${p.value ? ` · ${by[i]}` : ""}`;
-      return `<circle data-id="${esc(id)}" cx="${(PAD + ((W - 2 * PAD) * (x - x0)) / xw).toFixed(2)}" `
-        + `cy="${(H - PAD - ((H - 2 * PAD) * (y - y0)) / yh).toFixed(2)}" r="3" fill="${fill(i)}"><title>${esc(what)}</title></circle>`;
+      return `<circle data-id="${esc(id)}" cx="${across(x).toFixed(2)}" `
+        + `cy="${up(y).toFixed(2)}" r="3" fill="${fill(i)}"><title>${esc(what)}</title></circle>`;
     }).join("");
-    const keys = classes.map((c) => [c, colour(p.value.label, classes, c)]);
+    const label = p.value ? p.value.label : "";
+    const shaded = bands.map((band) => `<rect class="portail-payload-band" x="${across(band.low).toFixed(2)}" y="${PAD}" `
+      + `width="${(across(band.high) - across(band.low)).toFixed(2)}" height="${H - 2 * PAD}"><title>${esc(`${band.label}: ${
+        shown(band.low)}…${shown(band.high)}`)}</title></rect>`).join("");
+    const strokes = over.map((line) => {
+      const runs = [[]];
+      line.x.forEach((v, k) => {
+        if (finite(v) && finite(line.y[k])) runs[runs.length - 1].push(`${across(v).toFixed(2)},${up(line.y[k]).toFixed(2)}`);
+        else if (runs[runs.length - 1].length) runs.push([]);
+      });
+      return runs.filter((run) => run.length > 1).map((run) => `<polyline points="${run.join(" ")}" fill="none" `
+        + `stroke="${colour(label, classes, line.name)}" stroke-width="1.5"><title>${esc(line.name)}</title></polyline>`).join("");
+    }).join("");
+    const keys = classes.map((c) => [c, colour(label, classes, c)]);
+    const named = [...new Set(bands.map((band) => band.label))].filter(Boolean);
     const x = sideOf({ count: 3, axis: p.x, low: x0, width: xw, pad: PAD, size: W });
     const y = sideOf({ axis: p.y, low: y0, width: yh, pad: PAD, size: H });
-    return chart(x, y, `<svg class="portail-payload-points" viewBox="0 0 ${W} ${H}" role="img">${grid(x, y)}${points}</svg>`, keys);
+    return chart(x, y, `<svg class="portail-payload-points" viewBox="0 0 ${W} ${H}" role="img">${shaded}${grid(x, y)}${points}${strokes}</svg>`,
+      [...keys, ...named.map((name) => [name, "var(--portail-band)"])]);
   }
 
   Portail.drawPayload = (p, options = {}) => {

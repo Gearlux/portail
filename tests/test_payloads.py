@@ -157,6 +157,30 @@ class TestAScatter:
         )
         assert mine == ["blue", "red", "blue"]
 
+    def test_lines_lie_over_the_points_and_a_band_behind_them_each_named(self, page: Any) -> None:
+        both = {
+            **POINTS,
+            "lines": [{"name": "middle", "x": [0, 2, 4, 6, 8], "y": [1, 2, None, 3, 4]}],
+            "bands": [{"low": 4, "high": 6, "label": "not measured"}],
+        }
+        drawn = _drawn(
+            page,
+            both,
+            "({order: [...document.querySelectorAll('#out svg > :is(rect, circle, polyline)')].map((e) => e.tagName),"
+            " keys: [...document.querySelectorAll('#out .portail-payload-key')].map((k) => k.textContent),"
+            " band: ['x', 'width'].map((a) => Number(document.querySelector('#out rect').getAttribute(a)))})",
+        )
+        assert drawn["order"] == [
+            "rect",
+            "circle",
+            "circle",
+            "circle",
+            "polyline",
+            "polyline",
+        ], "the gap breaks the line"
+        assert drawn["keys"] == ["cat", "dog", "middle", "not measured"]
+        assert drawn["band"] == [150, 71], "x runs 0…8 over the 284 units between the plot's edges"
+
 
 #: What a drawing writes along its axes: the y axis' name over the plot, its tick values at its left (bottom up), the
 #: x axis' tick values under it (left to right) and its name under those.
