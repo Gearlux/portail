@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **The wheel on PyPI tells a coding agent how to use portail.** It carries the README and the docs pages as an agent
+  skill, at `portail/.agents/skills/portail/` in the installed package.
 - **Scatters side by side over the same axes.** `Portail.sharedByScatters([one, other])`, given to `drawPayload` as
   `shared`, draws each over the range that holds them all, a name in one colour in every one.
 - **A scatter draws lines over its points and shades stretches of its x axis** (`lines`, `bands` of the payload), each
