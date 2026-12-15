@@ -181,6 +181,27 @@ class TestAScatter:
         assert drawn["keys"] == ["cat", "dog", "middle", "not measured"]
         assert drawn["band"] == [150, 71], "x runs 0…8 over the 284 units between the plot's edges"
 
+    def test_scatters_side_by_side_share_their_axes_and_a_colour_per_name(self, page: Any) -> None:
+        one = {**POINTS, "lines": [{"name": "middle", "x": [0, 10], "y": [0, 20]}]}
+        other = {**POINTS, "value": {"label": "class", "values": ["bird"] * len(POINTS["ids"])}}
+        drawn = page.evaluate(
+            """([one, other]) => {
+              const shared = Portail.sharedByScatters([one, other]);
+              return [one, other].map((plot) => {
+                const box = document.createElement("div");
+                box.innerHTML = Portail.drawPayload(plot, { shared });
+                return {ticks: box.querySelector(".portail-payload-yticks").textContent
+                          + box.querySelector(".portail-payload-xticks").textContent,
+                        places: [...box.querySelectorAll("circle")].map((c) => c.getAttribute("cx")
+                          + " " + c.getAttribute("cy")),
+                        colours: [...new Set([...box.querySelectorAll("circle")].map((c) => c.getAttribute("fill")))]};
+              });
+            }""",
+            [one, other],
+        )
+        assert drawn[0]["ticks"] == drawn[1]["ticks"] and drawn[0]["places"] == drawn[1]["places"]
+        assert not set(drawn[0]["colours"]) & set(drawn[1]["colours"]), "bird is neither cat nor dog"
+
 
 #: What a drawing writes along its axes: the y axis' name over the plot, its tick values at its left (bottom up), the
 #: x axis' tick values under it (left to right) and its name under those.

@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Scatters side by side over the same axes.** `Portail.sharedByScatters([one, other])`, given to `drawPayload` as
+  `shared`, draws each over the range that holds them all, a name in one colour in every one.
 - **A scatter draws lines over its points and shades stretches of its x axis** (`lines`, `bands` of the payload), each
   named in the legend.
 - **`Jobs.forget(id)`** takes an ended job out of the list (a page's "remove it"); a running one is a `ValueError`.

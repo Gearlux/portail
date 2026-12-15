@@ -4,6 +4,7 @@
 //
 //   element.innerHTML = Portail.drawPayload(answer, {
 //     colour: (label, classes, value) => "#3987e5",   // optional: a point's colour by the value it is coloured by
+//     shared: Portail.sharedByScatters([one, other]), // optional: scatters drawn side by side, over the same axes
 //   });
 //
 // The form says what it is under `payload` — "table", "series" or "scatter" — and the drawing follows that word,
@@ -171,14 +172,28 @@
     return chart(x, y, `<svg class="portail-payload-lines" viewBox="0 0 ${W} ${H}" role="img">${grid(x, y)}${paths}</svg>`, keys);
   }
 
-  function scatter(p, colour) {
+  // Every x and every y a scatter draws: its points, its lines and the ends of its bands.
+  const xsOf = (p) => [p.x.values, ...(p.lines || []).map((line) => line.x), (p.bands || []).flatMap((band) => [band.low, band.high])].flat();
+  const ysOf = (p) => [p.y.values, ...(p.lines || []).map((line) => line.y)].flat();
+  const pointClasses = (p) => (p.value ? p.value.values.map((v) => String(v)) : []);
+
+  // What scatters drawn side by side share, so one can be read against the other: the stretch of each axis that holds
+  // them all, and the names the colours are given to, the points' first — a name has one colour in all of them.
+  Portail.sharedByScatters = (plots) => ({
+    x: span(plots.flatMap(xsOf)),
+    y: span(plots.flatMap(ysOf)),
+    classes: [...new Set([...plots.flatMap(pointClasses), ...plots.flatMap((p) => (p.lines || []).map((line) => line.name))])],
+  });
+
+  function scatter(p, given, shared) {
     const over = p.lines || [];
     const bands = p.bands || [];
-    const [x0, xw] = span([p.x.values, ...over.map((line) => line.x), bands.flatMap((band) => [band.low, band.high])].flat());
-    const [y0, yh] = span([p.y.values, ...over.map((line) => line.y)].flat());
+    const [x0, xw] = shared ? shared.x : span(xsOf(p));
+    const [y0, yh] = shared ? shared.y : span(ysOf(p));
+    const colour = shared ? (label, _own, value) => given(label, shared.classes, value) : given;
     const across = (v) => PAD + ((W - 2 * PAD) * (v - x0)) / xw;
     const up = (v) => H - PAD - ((H - 2 * PAD) * (v - y0)) / yh;
-    const by = p.value ? p.value.values.map((v) => String(v)) : [];
+    const by = pointClasses(p);
     const classes = [...new Set([...by, ...over.map((line) => line.name)])];
     const fill = (i) => (p.value ? colour(p.value.label, classes, by[i]) : PALETTE[0]);
     const points = p.ids.map((id, i) => {
@@ -214,7 +229,7 @@
     const colour = options.colour || defaultColour;
     if (p.payload === "table") return table(p);
     if (p.payload === "series") return p.x.step && p.lines.length === 1 ? bars(p) : lines(p, colour);
-    if (p.payload === "scatter") return scatter(p, colour);
+    if (p.payload === "scatter") return scatter(p, colour, options.shared);
     return `<p class="error">${esc(String(p.payload))}: a payload this page does not draw</p>`;
   };
 })();
