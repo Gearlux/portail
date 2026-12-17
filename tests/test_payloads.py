@@ -157,6 +157,25 @@ class TestAScatter:
         )
         assert mine == ["blue", "red", "blue"]
 
+    def test_the_classes_it_names_keep_their_colours_while_the_points_take_another_order(self, page: Any) -> None:
+        # the dogs first, so the cats are drawn over them: the cat still has the first colour, and the legend says so
+        reordered = {
+            **POINTS,
+            "ids": ["d#b", "d#d", "d#a", "d#c"],
+            "x": {"label": "width", "unit": "", "values": [2, 4, 1, 3]},
+            "value": {"label": "class", "values": ["dog", "dog", "cat", "cat"], "classes": ["cat", "dog"]},
+        }
+        drawn = _drawn(
+            page,
+            reordered,
+            "({ids: [...document.querySelectorAll('#out circle')].map((c) => c.dataset.id),"
+            " fills: [...document.querySelectorAll('#out circle')].map((c) => c.getAttribute('fill')),"
+            " keys: document.querySelector('#out .portail-payload-legend').innerText})",
+        )
+        assert drawn["ids"] == ["d#b", "d#d", "d#a", "d#c"], "drawn in their order, the last on top"
+        assert drawn["fills"] == ["#d95926", "#d95926", "#3987e5", "#3987e5"]
+        assert drawn["keys"].split() == ["cat", "dog"]
+
     def test_lines_lie_over_the_points_and_a_band_behind_them_each_named(self, page: Any) -> None:
         both = {
             **POINTS,

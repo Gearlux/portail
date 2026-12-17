@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **A scatter's colours stay with their classes when its points come in another order.** `value.classes` names the
+  classes in the order they take their colours; the points are drawn in their order, the last on top.
 - **The wheel on PyPI tells a coding agent how to use portail.** It carries the README and the docs pages as an agent
   skill, at `portail/.agents/skills/portail/` in the installed package.
 - **Scatters side by side over the same axes.** `Portail.sharedByScatters([one, other])`, given to `drawPayload` as

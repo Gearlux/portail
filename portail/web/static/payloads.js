@@ -16,10 +16,14 @@
 //           {columns: [], matrix: {rows: {title, labels}, columns: {title, labels}, values: [[…]]}}
 //   series  {x: {label, unit, values, step}, y: {label, unit}, lines: [{name, values}]}
 //                                                                     `step`: each x is the start of a bin
-//   scatter {x: {label, unit, values}, y: {…}, ids: […], value: {label, values} | null,
+//   scatter {x: {label, unit, values}, y: {…}, ids: […], value: {label, values, classes} | null,
 //            lines: [{name, x: […], y: […]}], bands: [{low, high, label}]}
 //                                                                     both optional: lines over the points, stretches
 //                                                                     of x shaded behind them, each named over it
+//
+// A scatter's points are drawn in their order, the last on top. Its colours go to the names in `value.classes`
+// (optional) in that order, then to any other in the order the points and lines first name it — so points put in
+// another order to change which lie on top keep their colours.
 //
 // A series or a scatter is drawn as a chart with both axes: the y axis' name and unit over the plot and its ticks at
 // its left, the x axis' ticks and its name and unit under it, a grid line through every tick, and the names of the
@@ -176,13 +180,15 @@
   const xsOf = (p) => [p.x.values, ...(p.lines || []).map((line) => line.x), (p.bands || []).flatMap((band) => [band.low, band.high])].flat();
   const ysOf = (p) => [p.y.values, ...(p.lines || []).map((line) => line.y)].flat();
   const pointClasses = (p) => (p.value ? p.value.values.map((v) => String(v)) : []);
+  // the names a scatter's colours are given to, in their order: its `value.classes` first, then its points' and lines'
+  const colourClasses = (p) => [...(p.value && p.value.classes ? p.value.classes.map((v) => String(v)) : []), ...pointClasses(p)];
 
   // What scatters drawn side by side share, so one can be read against the other: the stretch of each axis that holds
   // them all, and the names the colours are given to, the points' first — a name has one colour in all of them.
   Portail.sharedByScatters = (plots) => ({
     x: span(plots.flatMap(xsOf)),
     y: span(plots.flatMap(ysOf)),
-    classes: [...new Set([...plots.flatMap(pointClasses), ...plots.flatMap((p) => (p.lines || []).map((line) => line.name))])],
+    classes: [...new Set([...plots.flatMap(colourClasses), ...plots.flatMap((p) => (p.lines || []).map((line) => line.name))])],
   });
 
   function scatter(p, given, shared) {
@@ -194,7 +200,7 @@
     const across = (v) => PAD + ((W - 2 * PAD) * (v - x0)) / xw;
     const up = (v) => H - PAD - ((H - 2 * PAD) * (v - y0)) / yh;
     const by = pointClasses(p);
-    const classes = [...new Set([...by, ...over.map((line) => line.name)])];
+    const classes = [...new Set([...colourClasses(p), ...over.map((line) => line.name)])];
     const fill = (i) => (p.value ? colour(p.value.label, classes, by[i]) : PALETTE[0]);
     const points = p.ids.map((id, i) => {
       const [x, y] = [p.x.values[i], p.y.values[i]];

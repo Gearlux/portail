@@ -24,7 +24,7 @@ series whose numbers fall is still drawn as lines, and four points on a line are
 | `table` | `{columns: [{name, values}]}` | a column per name, a row per place |
 | `table` | `{matrix: {rows: {title, labels}, columns: {title, labels}, values}}` | a grid with named rows and columns |
 | `series` | `{x: {label, unit, values, step}, y: {label, unit}, lines: [{name, values}]}` | a line per entry of `lines`; with a `step` and one line, a bar per bin |
-| `scatter` | `{x: {…}, y: {…}, ids: [...], value: {label, values}}` | a point per id, coloured by `value`, named by its id on hover |
+| `scatter` | `{x: {…}, y: {…}, ids: [...], value: {label, values, classes}}` | a point per id, coloured by `value`, named by its id on hover |
 
 A `null` in a list is a value nobody has: a gap in a line, a point left out, `–` in a cell. An answer that carries
 `error` instead of `payload` is drawn as its words, and a word this script does not know is said as such.
@@ -66,3 +66,14 @@ Portail.drawPayload(answer, { colour: (label, classes, value) => myColours[value
 
 `label` is what the points are coloured by (`value.label`), `classes` the values met in the order they first
 appear, `value` the one asked about.
+
+A scatter's points are drawn in their order, the last on top. To put one class over the others without changing a
+colour, a server sends the points in the order to draw them and names the colours' order in `value.classes`:
+
+```json
+{"payload": "scatter", "ids": ["b", "a"], "x": {"values": [2, 1]}, "y": {"values": [2, 1]},
+ "value": {"label": "class", "values": ["dog", "cat"], "classes": ["cat", "dog"]}}
+```
+
+draws the cat over the dog, the cat in the first hue; a class `classes` does not name takes its colour after them, in
+the order the points name it.
