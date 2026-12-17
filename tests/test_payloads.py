@@ -23,6 +23,8 @@ PAGE = """<!doctype html>
 <script src="portail/payloads.js"></script>
 <script>
   window.draw = (p, options) => { document.getElementById("out").innerHTML = Portail.drawPayload(p, options); };
+  window.saved = [];
+  Portail.dragRows(document.getElementById("out"), (key, names) => window.saved.push([key, names]));
   Portail.start({ buttons: "#top" });
 </script>
 </body></html>
@@ -117,6 +119,53 @@ class TestATable:
     def test_a_matrix_names_its_rows_and_columns(self, page: Any) -> None:
         cells = _drawn(page, MATRIX, "[...document.querySelectorAll('#out tr')].map((r) => r.innerText.split('\\t'))")
         assert cells == [["truth", "cat", "dog"], ["cat", "5", "1"], ["dog", "0.2500", "4"]]
+
+
+RECTANGLE = {
+    "payload": "table",
+    "columns": [],
+    "matrix": {
+        "rows": {"title": "truth", "labels": ["cat", "dog", "bird"]},
+        "columns": {"title": "found", "labels": ["cat", "dog"]},
+        "values": [[5, 1], [0, 4], [2, 2]],
+    },
+}
+CELLS = "[...document.querySelectorAll('#out tr')].map((r) => r.innerText.split('\\t'))"
+
+
+class TestATablesRowsInAnotherOrder:
+    def test_without_rows_nothing_is_marked_to_be_dragged(self, page: Any) -> None:
+        assert _drawn(page, MATRIX, "document.querySelectorAll('#out [draggable], #out [data-row-order]').length") == 0
+
+    def test_the_rows_it_names_come_first_in_its_order_then_the_others_as_they_come(self, page: Any) -> None:
+        cells = _drawn(page, RECTANGLE, CELLS, '{rows: {key: "confusion", order: ["bird"]}}')
+        assert cells == [["truth", "cat", "dog"], ["bird", "2", "2"], ["cat", "5", "1"], ["dog", "0", "4"]]
+
+    def test_a_square_matrix_takes_its_columns_in_the_same_order(self, page: Any) -> None:
+        cells = _drawn(page, MATRIX, CELLS, '{rows: {key: "confusion", order: ["dog", "cat"]}}')
+        assert cells == [["truth", "dog", "cat"], ["dog", "4", "0.2500"], ["cat", "1", "5"]]
+
+    def test_a_table_of_columns_is_ordered_by_its_first_column(self, page: Any) -> None:
+        cells = _drawn(page, COLUMNS, CELLS, '{rows: {key: "counts", order: ["dog"]}}')
+        assert cells == [["class", "records"], ["dog", "–"], ["cat", "3"]]
+
+    def test_a_row_dragged_below_another_is_saved_in_its_new_place(self, page: Any) -> None:
+        _drawn(page, RECTANGLE, "0", '{rows: {key: "confusion", order: []}}')
+        page.evaluate("window.saved = []")
+        target = page.locator('#out tr[data-row="bird"]')
+        box = target.bounding_box()
+        page.locator('#out tr[data-row="cat"] th').drag_to(
+            target, target_position={"x": box["width"] / 2, "y": box["height"] - 2}
+        )
+        assert page.evaluate("window.saved") == [["confusion", ["dog", "bird", "cat"]]]
+
+    def test_a_row_dragged_above_another_goes_before_it(self, page: Any) -> None:
+        _drawn(page, RECTANGLE, "0", '{rows: {key: "confusion", order: []}}')
+        page.evaluate("window.saved = []")
+        page.locator('#out tr[data-row="bird"] th').drag_to(
+            page.locator('#out tr[data-row="cat"]'), target_position={"x": 10, "y": 2}
+        )
+        assert page.evaluate("window.saved") == [["confusion", ["bird", "cat", "dog"]]]
 
 
 class TestASeries:

@@ -37,6 +37,24 @@ A `null` in a list is a value nobody has: a gap in a line, a point left out, `â€
 draws three bars, 25 %, 100 % and 50 % high, the x axis ticked `0 10 20 30` and named `width (px)` under them, the y
 axis ticked `0 2 4 6 8` at their left.
 
+## A table's rows in another order
+
+A page that lets its tables' rows be dragged into another order hands `drawPayload` the order it keeps, under a key
+of its own, and wires the dragging once:
+
+```js
+el.innerHTML = Portail.drawPayload(answer, { rows: { key: "confusion", order: kept.confusion || [] } });
+Portail.dragRows(el, (key, names) => { kept[key] = names; save(kept); /* and draw again */ });
+```
+
+The rows `order` names come first, in its order, then every other as it comes; a matrix whose columns name the same
+labels as its rows takes its columns in the same order, so the diagonal stays the diagonal. A table of columns is
+ordered by its first column's values. A row is grabbed anywhere and let go over another row of the same table: above
+it or below it, by the half it is let go in. `save(key, names)` gets every row name of that table in the new order;
+the page keeps it where it likes and draws the table again. A table of the page's own is dragged the same way when it
+carries `data-row-order="<key>"` and each row that moves `data-row="<name>" draggable="true"`; `Portail.rowsInOrder(names,
+order)` gives the places of `names` in an order.
+
 ## The axes
 
 A series and a scatter are drawn with both axes: the y axis' name and unit over the plot and its ticks at its left,

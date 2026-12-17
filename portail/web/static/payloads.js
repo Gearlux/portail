@@ -14,6 +14,8 @@
 //
 //   table   {columns: [{name, values}], matrix: null}                  a column per name, a row per place
 //           {columns: [], matrix: {rows: {title, labels}, columns: {title, labels}, values: [[…]]}}
+//                                                                     with `rows: {key, order}` among the options,
+//                                                                     its rows in `order`, to be dragged (dragRows)
 //   series  {x: {label, unit, values, step}, y: {label, unit}, lines: [{name, values}]}
 //                                                                     `step`: each x is the start of a bin
 //   scatter {x: {label, unit, values}, y: {…}, ids: […], value: {label, values, classes} | null,
@@ -96,20 +98,88 @@
     return index >= 0 && index < PALETTE.length ? PALETTE[index] : OTHER;
   }
 
-  function table(p) {
+  // The places of `names` in `order`: the names it lists first, in its order, then every other as they come — a name
+  // twice takes its places in turn.
+  const inOrder = (names, order) => {
+    const rank = new Map((order || []).map((name, i) => [String(name), i]));
+    const at = (i) => (rank.has(String(names[i])) ? rank.get(String(names[i])) : rank.size);
+    return names.map((_, i) => i).sort((a, b) => at(a) - at(b) || a - b);
+  };
+  Portail.rowsInOrder = inOrder;
+  const sameNames = (a, b) => a.length === b.length && new Set(a.map(String)).size === new Set([...a, ...b].map(String)).size;
+
+  // `rows` ({key, order}, optional): the rows drawn in `order` and each marked to be dragged (`Portail.dragRows`) — a
+  // matrix whose columns name its rows takes its columns in the same order, so the diagonal stays the diagonal.
+  function table(p, rows) {
+    const marked = (name) => (rows ? ` data-row="${esc(String(name))}" draggable="true" title="drag to move this row"` : "");
+    const open = `<table class="portail-payload-table"${rows ? ` data-row-order="${esc(rows.key)}"` : ""}>`;
     if (p.matrix) {
       const m = p.matrix;
-      const head = `<tr><th>${esc(m.rows.title)}</th>${m.columns.labels.map((c) => `<th>${esc(c)}</th>`).join("")}</tr>`;
-      const rows = m.values.map((row, i) => `<tr><th class="name">${esc(m.rows.labels[i])}</th>`
-        + `${row.map((v) => `<td>${esc(shown(v))}</td>`).join("")}</tr>`);
-      return `<table class="portail-payload-table">${head}${rows.join("")}</table>`;
+      const order = inOrder(m.rows.labels, rows ? rows.order : []);
+      const across = inOrder(m.columns.labels, rows && sameNames(m.rows.labels, m.columns.labels) ? rows.order : []);
+      const head = `<tr><th>${esc(m.rows.title)}</th>${across.map((j) => `<th>${esc(m.columns.labels[j])}</th>`).join("")}</tr>`;
+      const body = order.map((i) => `<tr${marked(m.rows.labels[i])}><th class="name">${esc(m.rows.labels[i])}</th>`
+        + `${across.map((j) => `<td>${esc(shown(m.values[i][j]))}</td>`).join("")}</tr>`);
+      return `${open}${head}${body.join("")}</table>`;
     }
-    const count = p.columns.length ? p.columns[0].values.length : 0;
+    const names = p.columns.length ? p.columns[0].values : [];
     const head = `<tr>${p.columns.map((c) => `<th>${esc(c.name)}</th>`).join("")}</tr>`;
-    const rows = Array.from({ length: count }, (_, i) => `<tr>${p.columns.map((c, j) => (
+    const body = inOrder(names, rows ? rows.order : []).map((i) => `<tr${marked(names[i])}>${p.columns.map((c, j) => (
       `<td${j ? "" : ' class="name"'}>${esc(shown(c.values[i]))}</td>`)).join("")}</tr>`);
-    return `<table class="portail-payload-table">${head}${rows.join("")}</table>`;
+    return `${open}${head}${body.join("")}</table>`;
   }
+
+  // A table's rows dragged into another order, in every table under `root` marked for it — `data-row-order="<key>"` on
+  // the table, `data-row="<name>"` and `draggable="true"` on each row that moves, as `drawPayload` marks a table drawn
+  // with `rows`. A row let go over another goes above or below it, by the half it is let go in, and `save(key, names)`
+  // is called with the table's row names in their new order; the page draws the table again in it. Wired once per
+  // root.
+  Portail.dragRows = (root, save) => {
+    let dragged = null;
+    const rowAt = (e) => {
+      const row = e.target.closest ? e.target.closest("tr[data-row]") : null;
+      return row && row.closest("table[data-row-order]") ? row : null;
+    };
+    const over = (e) => {
+      const row = rowAt(e);
+      return row && dragged && row !== dragged && row.closest("table") === dragged.closest("table") ? row : null;
+    };
+    const below = (e, row) => { const box = row.getBoundingClientRect(); return e.clientY > box.top + box.height / 2; };
+    const unmark = () => root.querySelectorAll(".portail-row-above, .portail-row-below")
+      .forEach((row) => row.classList.remove("portail-row-above", "portail-row-below"));
+    root.addEventListener("dragstart", (e) => {
+      const row = rowAt(e);
+      if (!row) return;
+      dragged = row;
+      row.classList.add("portail-row-dragged");
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", row.dataset.row);
+    });
+    root.addEventListener("dragover", (e) => {
+      const row = over(e);
+      unmark();
+      if (!row) return;
+      e.preventDefault();
+      row.classList.add(below(e, row) ? "portail-row-below" : "portail-row-above");
+    });
+    root.addEventListener("dragend", () => {
+      unmark();
+      if (dragged) dragged.classList.remove("portail-row-dragged");
+      dragged = null;
+    });
+    root.addEventListener("drop", (e) => {
+      const row = over(e);
+      if (!row) return;
+      e.preventDefault();
+      const table = row.closest("table");
+      const rows = [...table.rows].filter((one) => one.dataset.row != null && one !== dragged);
+      rows.splice(rows.indexOf(row) + (below(e, row) ? 1 : 0), 0, dragged);
+      unmark();
+      dragged.classList.remove("portail-row-dragged");
+      dragged = null;
+      save(table.dataset.rowOrder, [...new Set(rows.map((one) => one.dataset.row))]);
+    });
+  };
 
   // The grid lines through the ticks of a W x H plot: a level line per y tick, an upright one per x tick.
   function grid(x, y) {
@@ -233,7 +303,7 @@
   Portail.drawPayload = (p, options = {}) => {
     if (!p || p.error) return `<p class="error">${esc((p && p.error) || "no answer")}</p>`;
     const colour = options.colour || defaultColour;
-    if (p.payload === "table") return table(p);
+    if (p.payload === "table") return table(p, options.rows);
     if (p.payload === "series") return p.x.step && p.lines.length === 1 ? bars(p) : lines(p, colour);
     if (p.payload === "scatter") return scatter(p, colour, options.shared);
     return `<p class="error">${esc(String(p.payload))}: a payload this page does not draw</p>`;
