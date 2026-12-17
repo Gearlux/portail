@@ -18,6 +18,7 @@ talks to its REST API (``PREFECT_API_URL``, basic auth from ``PREFECT_API_AUTH_S
 import base64
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -49,6 +50,15 @@ RUN = job_files.RUN
 RUNS = "runs"
 LEASE_S = 120.0
 TRIES = 2
+#: How long a running run may go on after its stop before it is cancelled in Prefect (which ends its process).
+STOP_GRACE_S = 120.0
+#: Where a key's run is named while it goes on: ``keys/<key>.json`` = ``{"handle": "runs/<id>"}``.
+KEYS = "keys"
+ENDED_STATES = ("COMPLETED", "FAILED", "CANCELLED")
+#: How long a key's lease may name a run not yet started (its bundle still being put) before it is taken over.
+SUBMIT_S = 600.0
+#: The waits before a request Prefect answered 503 (its database busy; nothing was done) is asked again.
+BUSY_WAITS_S = (0.2, 0.5, 1.0, 2.0)
 TIMEOUT_S = 20.0
 WAITING = ("SCHEDULED", "PENDING", "PAUSED")
 
@@ -67,19 +77,28 @@ class PrefectApi:
         request.add_header("content-type", "application/json")
         if self._auth:
             request.add_header("authorization", "Basic " + base64.b64encode(self._auth.encode("utf-8")).decode())
-        try:
-            with urllib.request.urlopen(request, timeout=TIMEOUT_S) as answer:
-                text = answer.read()
-        except urllib.error.HTTPError as exc:
-            if exc.code == 404 and missing_ok:
-                return None
-            if exc.code == 409:
-                raise _Exists(path) from exc
-            detail = exc.read().decode("utf-8", errors="replace")[:300]
-            raise RemoteError(f"Prefect at {self.api} answered {exc.code} to {method} {path}: {detail}") from exc
-        except (urllib.error.URLError, OSError) as exc:
-            raise RemoteError(f"Prefect at {self.api} cannot be reached: {exc}") from exc
+        for wait in (*BUSY_WAITS_S, None):
+            try:
+                with urllib.request.urlopen(request, timeout=TIMEOUT_S) as answer:
+                    text = answer.read()
+                break
+            except urllib.error.HTTPError as exc:
+                if exc.code != 503 or wait is None:
+                    return self._refused(exc, method, path, missing_ok)
+                logger.info(f"Prefect at {self.api} is busy (503 to {method} {path}); asked again in {wait} s")
+                time.sleep(wait)
+            except (urllib.error.URLError, OSError) as exc:
+                raise RemoteError(f"Prefect at {self.api} cannot be reached: {exc}") from exc
         return json.loads(text) if text else None
+
+    def _refused(self, exc: urllib.error.HTTPError, method: str, path: str, missing_ok: bool) -> Any:
+        """A refusal raised in words; ``None`` for a 404 when ``missing_ok``."""
+        if exc.code == 404 and missing_ok:
+            return None
+        if exc.code == 409:
+            raise _Exists(path) from exc
+        detail = exc.read().decode("utf-8", errors="replace")[:300]
+        raise RemoteError(f"Prefect at {self.api} answered {exc.code} to {method} {path}: {detail}") from exc
 
     def healthy(self) -> None:
         """Raises :class:`RemoteError` naming the address unless the server answers."""
@@ -160,6 +179,7 @@ class PrefectRunner:
         name: The runner's name in the handles file.
         lease_s: How long a running run's worker may stay silent before it is taken as lost.
         tries: How many attempts a run is given.
+        stop_grace_s: How long a running run may go on after its stop before Prefect cancels it.
     """
 
     def __init__(
@@ -171,6 +191,7 @@ class PrefectRunner:
         name: str = "prefect",
         lease_s: float = LEASE_S,
         tries: int = TRIES,
+        stop_grace_s: float = STOP_GRACE_S,
         auth: Optional[str] = None,
     ) -> None:
         self.api = PrefectApi(api, auth=auth)
@@ -179,15 +200,27 @@ class PrefectRunner:
         self.name = name
         self.lease_s = lease_s
         self.tries = tries
+        self.stop_grace_s = stop_grace_s
         self._heard: Dict[str, Tuple[str, float]] = {}
 
     # --- the Runner -----------------------------------------------------------------------------------------
 
     def submit(self, work: Mapping[str, Any]) -> str:
-        """``work`` = ``{bundle: <folder>, argv, manifest, last}``: the bundle and ``job.json`` put in a new job folder,
-        and a run of the pool's deployment started on it. Answers the folder's name in the store (``runs/<id>``)."""
+        """``work`` = ``{bundle: <folder>, argv, manifest, last, key?}``: the bundle and ``job.json`` put in a new job
+        folder, and a run of the pool's deployment started on it. Answers the folder's name in the store
+        (``runs/<id>``).
+
+        Work with a ``key`` holds ``keys/<key>.json`` while its run goes on: a second submit of the key — another
+        workspace, another server — answers that run's handle and submits nothing; a key whose run ended is taken over.
+        """
         deployment = self._deployment()
         handle = f"{RUNS}/{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:8]}"
+        key = str(work.get("key") or "")
+        if key:
+            held = self._hold(key, handle)
+            if held != handle:
+                logger.info(f"{self.name}: {key} runs already as {held}; followed, nothing submitted")
+                return held
         self.store.put_folder(Path(work["bundle"]), f"{handle}/{job_files.BUNDLE}")
         job = {key: work[key] for key in ("argv", "manifest", "last") if key in work}
         self.store.write_text(f"{handle}/{job_files.JOB}", json.dumps(job))
@@ -212,6 +245,12 @@ class PrefectRunner:
                 "queued", message=f"queued in {self.pool} ({len(online)} worker{'s' * (len(online) > 1)} online)"
             )
         if kind in ("RUNNING", "CANCELLING"):
+            asked = self._stop_asked(handle)
+            if kind == "RUNNING" and asked is not None and time.time() - asked > self.stop_grace_s:
+                self.api.set_state(said["flow_run"], "CANCELLING", "the stop was not taken up in time")
+                logger.warning(
+                    f"{self.name}: {handle} still running {self.stop_grace_s:.0f} s after its stop: cancelled"
+                )
             if self._silent(handle, said):
                 self.api.set_state(said["flow_run"], "CRASHED", "its worker went silent", force=True)
                 return self._again(handle, said, f"its worker went silent for {self.lease_s:.0f} s")
@@ -224,14 +263,19 @@ class PrefectRunner:
                 str(progress.get("message") or ""),
             )
         if kind == "CANCELLED":
+            asked = self._stop_asked(handle)
+            if asked is not None and time.time() - asked > self.stop_grace_s:
+                return Progress("stopped", message="stopped — cancelled in Prefect, the stop not taken up in time")
             return Progress("stopped", message="stopped before a worker took it")
         if kind == "CRASHED":
             return self._again(handle, said, f"its run crashed: {why}" if why else "its run crashed")
         return Progress("failed", error=f"the run ended {kind} without {job_files.ENDED}{': ' + why if why else ''}")
 
     def stop(self, handle: str) -> None:
-        """The stop mark written; a run no worker took yet is cancelled, a running one stops between records."""
-        self.store.write_text(f"{handle}/{job_files.STOP}", "")
+        """The stop mark written (when it was asked, by this machine's clock); a run no worker took yet is cancelled, a
+        running one stops between records — or is cancelled in Prefect once ``stop_grace_s`` went by."""
+        if self._stop_asked(handle) is None:
+            self.store.write_text(f"{handle}/{job_files.STOP}", json.dumps({"asked": time.time()}))
         said = self._run(handle)
         if str(self.api.flow_run(said["flow_run"]).get("state_type")) in WAITING:
             self.api.set_state(said["flow_run"], "CANCELLING", "stopped")
@@ -242,6 +286,43 @@ class PrefectRunner:
         self.store.get_folder(f"{handle}/{job_files.RESULT}", into, needs=job.get("last"))
 
     # --- inside ---------------------------------------------------------------------------------------------
+
+    def _stop_asked(self, handle: str) -> Optional[float]:
+        """When the stop was asked, ``None`` for none (a mark of no time: now — it was asked, nobody says when)."""
+        text = self._text(handle, job_files.STOP)
+        if text is None:
+            return None
+        try:
+            return float(json.loads(text)["asked"])
+        except (ValueError, KeyError, TypeError):
+            return time.time()
+
+    def _hold(self, key: str, handle: str) -> str:
+        """The handle of key ``key``'s run: ``handle`` once this caller holds the key, else the run that holds it."""
+        name = f"{KEYS}/{re.sub(r'[^\w.-]+', '_', key)}.json"
+        mine = json.dumps({"handle": handle, "key": key, "at": time.time()})
+        for _ in range(3):
+            if self.store.create(name, mine):
+                return handle
+            try:
+                lease = json.loads(self.store.read_text(name))
+                held = str(lease["handle"])
+            except (RemoteError, ValueError, KeyError):
+                continue  # taken over meanwhile
+            if not self._over(held, float(lease.get("at", 0))):
+                return held
+            self.store.remove(name)
+        raise RemoteError(f"{key}: the key's lease in {self.store.url}/{name} keeps changing hands; submit again")
+
+    def _over(self, handle: str, leased: float) -> bool:
+        """Whether run ``handle`` ended: its ``ended.json``, a flow run that ended, or no run ``SUBMIT_S`` after its
+        lease was taken (a submit that died half way; until then it is being submitted)."""
+        if self._text(handle, job_files.ENDED) is not None:
+            return True
+        said = self._read(handle, RUN)
+        if said is None:
+            return time.time() - leased > SUBMIT_S
+        return str(self.api.flow_run(said["flow_run"]).get("state_type")) in ENDED_STATES
 
     def _deployment(self) -> Dict[str, Any]:
         found = self.api.deployment(self.pool)

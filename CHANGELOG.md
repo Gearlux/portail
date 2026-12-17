@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Every failure of a remote job recovered and tested** (`docs/remote.md`, "When something fails"): work with a
+  `key` runs once however often it is submitted (`keys/<key>.json` in the store); the cache asks an origin out of
+  reach again, saying since when, for up to `origin_wait_s`; `portail worker run` ends every error, and Prefect's
+  cancel, in `ended.json`; a stop not taken up within `stop_grace_s` is cancelled in Prefect.
+  `tests/test_remote_failures.py` proves the rows only a real queue can, on Prefect with two workers.
 - **Prefect as the queue of remote jobs** (`portail.remote.prefect_queue`), over Prefect's REST API with Prefect in
   an environment of its own: `portail pool create <pool>` makes a process work pool and its deployment,
   `portail pools` lists them with their workers online, `portail worker start --pool <pool>` checks the machine and

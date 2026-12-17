@@ -877,3 +877,28 @@ ONLINE a while longer. Usage: [`remote.md`](remote.md#prefect-as-the-queue). Pin
 portail, do not judge a lease by comparing the worker's clock with the server's, and do not let a given-up attempt
 put a result back.
 
+## 28. Every failure of a remote job has its recovery and its test
+
+**Context.** §26 and §27 put a job's work on machines that die, networks that drop and servers that restart. A
+recovery nobody proved is a guess, and some only show on a real queue: a worker killed with its process, Prefect
+restarted mid-run, the server that submitted started again.
+
+**Decision.** The failure table of [`remote.md`](remote.md#when-something-fails), one test per row; the rows only a
+real queue proves run in `tests/test_remote_failures.py` (slow) on a Prefect server, two `portail worker start`
+processes and two SFTP servers started by the test. Four recoveries were built for it:
+
+- One run per key: `keys/<key>.json` created only if absent (`Store.create`); a second submit follows the run that
+  holds it, a run that ended gives it up, and a lease naming no run yet is given `SUBMIT_S` (600 s) to start.
+- An origin out of reach: the cache asks again, 2 s doubling to 60 s, saying since when, and fails after
+  `origin_wait_s` (600 s). A file missing, a refused login or this machine's disk full (`ENOSPC`, `EDQUOT`, `EROFS`)
+  is no reach and fails at once.
+- `portail worker run` ends every error in `ended.json` — never "COMPLETED without ended.json" — and SIGTERM (Prefect's
+  cancel) ends the command and the job as stopped.
+- A stop not taken up within `stop_grace_s` (120 s) is a cancel in Prefect.
+
+**Consequences.** A crash is submitted again up to 2 attempts. The slow suite needs a Prefect of its own
+(`PORTAIL_TEST_PREFECT`) and takes minutes.
+
+**What you may change.** The waits and the tries. Do not drop a row's test, do not let any error leave a job without
+`ended.json`, and do not take this machine's disk for an origin out of reach.
+

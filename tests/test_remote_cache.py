@@ -161,8 +161,8 @@ class TestAFetchCutShort:
             raise OSError("the connection dropped")
 
         monkeypatch.setattr(Store, "get_file", broken)
-        cache = Cache(tmp_path / "cache", max_bytes=10_000)
-        with pytest.raises(OSError, match="the connection dropped"):
+        cache = Cache(tmp_path / "cache", max_bytes=10_000, origin_wait_s=0)
+        with pytest.raises(RemoteError, match="the connection dropped"):
             with cache.holding(_manifest(origin, 0), _origins(origin)):
                 pass
         files = [p for p in (tmp_path / "cache").rglob("*.png*") if p.is_file()]
@@ -176,3 +176,54 @@ def test_a_size_is_read_with_its_unit(said: str, size: int) -> None:
     from portail.remote.cache import size_of
 
     assert size_of(said) == size
+
+
+class TestAnOriginOutOfReach:
+    """Row 5: an origin that cannot be reached is asked again, with a growing wait, and said; past ``origin_wait_s``
+    the job fails naming the root and since when."""
+
+    @staticmethod
+    def _failing(monkeypatch: pytest.MonkeyPatch, times: int) -> List[str]:
+        real = Store.get_file
+        failed: List[str] = []
+
+        def flaky(self: Store, name: str, local: Path) -> None:
+            if len(failed) < times:
+                failed.append(name)
+                raise ConnectionResetError("the origin went away")
+            real(self, name, local)
+
+        monkeypatch.setattr(Store, "get_file", flaky)
+        return failed
+
+    def test_is_asked_again_and_said_until_it_answers(
+        self, tmp_path: Path, origin: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        failed = self._failing(monkeypatch, 2)
+        told: List[Any] = []
+        cache = Cache(tmp_path / "cache", max_bytes=10_000, origin_wait_s=5, backoff_s=0.01)
+        with cache.holding(_manifest(origin, 0), _origins(origin), told=lambda *said: told.append(said)) as roots:
+            assert (Path(roots["DATA_ROOT"]) / "pictures" / "p0.png").stat().st_size == 100
+        assert len(failed) == 2
+        said = [message for _, _, message in told if "unreachable" in message]
+        assert said and "origin of $DATA_ROOT unreachable since" in said[0] and "the origin went away" in said[0]
+
+    def test_fails_past_its_wait_naming_the_root_and_since_when(
+        self, tmp_path: Path, origin: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self._failing(monkeypatch, 10**6)
+        cache = Cache(tmp_path / "cache", max_bytes=10_000, origin_wait_s=0.2, backoff_s=0.01)
+        with pytest.raises(RemoteError, match=r"the origin of \$DATA_ROOT has been unreachable since \d\d:\d\d"):
+            with cache.holding(_manifest(origin, 0), _origins(origin)):
+                pytest.fail("the job never runs")
+
+    def test_a_file_the_origin_does_not_hold_is_never_asked_again(
+        self, tmp_path: Path, origin: Path, fetched: List[str]
+    ) -> None:
+        manifest = _manifest(origin, 1)
+        (origin / "pictures" / "p1.png").unlink()
+        cache = Cache(tmp_path / "cache", max_bytes=10_000, origin_wait_s=60, backoff_s=0.01)
+        with pytest.raises(RemoteError, match=r"\$DATA_ROOT#pictures/p1.png is not at its origin"):
+            with cache.holding(manifest, _origins(origin)):
+                pass
+        assert fetched == []

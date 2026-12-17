@@ -19,6 +19,7 @@ stop ended — a command a worker runs exits 3 when a ``stop`` mark stopped it.
 import json
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
 import threading
@@ -69,20 +70,47 @@ def run(
     """
     work = Path(scratch) if scratch is not None else Path(tempfile.mkdtemp(prefix="portail-job-"))
     beating = _Beat(job, attempt, look_s) if attempt is not None else None
+    before = _on_sigterm()
     try:
         return _run(job, cache, origins, look_s, work, origins_from, attempt)
     except _Replaced as exc:
         logger.warning(f"{job!r}: {exc}; nothing is put back")
         return REPLACED
+    except _Ended:
+        logger.warning(f"{job!r}: ended by SIGTERM (the queue cancelled it)")
+        _ended(job, STOPPED, "stopped: ended by the queue", stop_asked=True)
+        return STOPPED
     except RemoteError as exc:
         logger.error(f"{job!r}: {exc}")
         _ended(job, REFUSED, str(exc), stop_asked=False)
         return REFUSED
+    except Exception as exc:  # noqa: BLE001 - a job never ends without its ended.json
+        logger.exception(f"{job!r}: {exc}")
+        _ended(job, REFUSED, f"{type(exc).__name__}: {exc}", stop_asked=False)
+        return REFUSED
     finally:
+        if before is not None:
+            signal.signal(signal.SIGTERM, before)
         if beating is not None:
             beating.end()
         if scratch is None:
             shutil.rmtree(work, ignore_errors=True)
+
+
+class _Ended(BaseException):
+    """SIGTERM: the queue ended this run (a cancel); raised where the run stands."""
+
+
+def _on_sigterm() -> Any:
+    """SIGTERM raises :class:`_Ended` in this thread while a job runs; answers the handler it replaced (``None``
+    off the main thread, where no handler can be set)."""
+    if threading.current_thread() is not threading.main_thread():
+        return None
+
+    def ended(number: int, frame: Any) -> None:
+        raise _Ended()
+
+    return signal.signal(signal.SIGTERM, ended)
 
 
 class _Replaced(RemoteError):
@@ -169,7 +197,12 @@ def _run(
         logger.info(f"{job!r}: running {command[0]}")
         with open(log, "wb") as output:
             process = subprocess.Popen(command, env={**os.environ, **roots}, stdout=output, stderr=subprocess.STDOUT)
-            stop_asked = _follow(job, process, out, look_s)
+            try:
+                stop_asked = _follow(job, process, out, look_s)
+            except _Ended:
+                _end(process)
+                job.put_file(log, OUTPUT)
+                raise
         code = int(process.returncode)
     _still(job, attempt)
     _copy_progress(job, out, [None])
@@ -179,6 +212,16 @@ def _run(
     error = "" if code == 0 else _last_lines(log) or f"the command exited {code}"
     _ended(job, code, error, stop_asked=stop_asked)
     return code
+
+
+def _end(process: "subprocess.Popen[bytes]") -> None:
+    """The command ended: SIGTERM, then SIGKILL after a while."""
+    process.terminate()
+    try:
+        process.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
 
 
 def _follow(job: Store, process: "subprocess.Popen[bytes]", out: Path, look_s: float) -> bool:

@@ -142,14 +142,16 @@ class _Files(paramiko.SFTPServerInterface):
 class SftpServer:
     """The server, serving until :meth:`close`; ``url(folder)`` is the URL of a folder through it."""
 
-    def __init__(self, folder: Path) -> None:
-        self.key = paramiko.RSAKey.generate(2048)
+    def __init__(self, folder: Path, *, port: int = 0, key: Optional[paramiko.PKey] = None) -> None:
+        """``port`` and ``key`` serve again as a server closed before did (a restart)."""
+        self.key = key or paramiko.RSAKey.generate(2048)
+        Path(folder).mkdir(parents=True, exist_ok=True)
         self.known_hosts = Path(folder) / "known_hosts"
         self.renames = 0
         self.opened: List[str] = []
         self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self._socket.bind(("127.0.0.1", 0))
+        self._socket.bind(("127.0.0.1", port))
         self._socket.listen(8)
         self.port = self._socket.getsockname()[1]
         keys = paramiko.HostKeys()

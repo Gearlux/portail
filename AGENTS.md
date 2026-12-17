@@ -55,8 +55,8 @@ Each is a record of `docs/architecture.md`, by number.
   the `mcp` extra.
 - A records list: §17 one filter language · §22 slices, the sort and tags · §23 a table's columns · §24 a payload
   drawn by its word · §18 the viewer's protocols.
-- The page: §19 jobs · §25 remote jobs · §26 the store, the cache and the worker · §27 Prefect as the queue · §20 the panes'
-  layout.
+- The page: §19 jobs · §25 remote jobs · §26 the store, the cache and the worker · §27 Prefect as the queue · §28
+  every failure tested · §20 the panes' layout.
 
 ## Rules
 
@@ -268,6 +268,10 @@ Usage: [`docs/jobs.md`](docs/jobs.md), [`docs/mcp.md`](docs/mcp.md).
   a lease is judged by `alive` CHANGING by the server's clock, never by comparing two clocks; a lost or crashed run is
   submitted again up to `tries`, and a given-up attempt puts nothing back (`tests/test_prefect_queue.py`,
   `tests/test_prefect_real.py`).
+- **Every row of `docs/remote.md`'s failure table has its test** (§28): a recovery is changed only with its row's
+  test. `portail worker run` never ends without `ended.json`, whatever the error; work with a `key` runs once
+  (`keys/<key>.json`); an origin out of reach is asked again for `origin_wait_s`, this machine's full disk never
+  (`tests/test_remote_failures.py`, slow, on a real Prefect).
 - **The MCP server is a CLIENT of the served page:** every tool answers in-band and never raises, never starts the
   app, and the process always starts. The user picks the server — `port`, else the SDK's `Resolve`/`Elicit` question,
   never the context's own `elicit()`; an "always" answer is kept per client name in
@@ -294,7 +298,8 @@ Usage: [`docs/jobs.md`](docs/jobs.md), [`docs/mcp.md`](docs/mcp.md).
 - **The page pieces are proven in chromium** (`tests/browsers.py`, playwright in the `dev` extra): behaviour that
   lives in a script under `web/static/` is tested in a page, never by reading the script.
 - **The fast run leaves out `slow`** (`addopts = "--cov-branch -m 'not slow'"`).
-- **Prefect is never installed in portail's environment:** `tests/test_prefect_real.py` runs only where
-  `PORTAIL_TEST_PREFECT` names the `prefect` command of an environment of its own.
+- **Prefect is never installed in portail's environment:** `tests/test_prefect_real.py` and
+  `tests/test_remote_failures.py` run only where `PORTAIL_TEST_PREFECT` names the `prefect` command of an environment
+  of its own.
 - **An entry-point change needs a reinstall:** `uv pip install -e ./portail --no-deps` after touching
   `[project.scripts]` or an entry-point table.

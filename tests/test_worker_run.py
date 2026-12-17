@@ -214,3 +214,47 @@ class TestTheCommand:
         assert self._portail([*argv, "--settings", str(empty)], monkeypatch) == worker.REFUSED
         error = _ended(made)["error"]
         assert "no origin for $DATA_ROOT" in error and str(empty) in error
+
+
+class TestAnyError:
+    def test_ends_the_job_in_ended_json_naming_it(self, made: Dict[str, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+        """Row 6: a disk that fills while fetching is no RemoteError, and still never leaves the job without its end."""
+        _job(made["store"], made["origin"], "run", made["script"])
+
+        def full(self: Store, name: str, local: Path) -> None:
+            raise OSError(28, "No space left on device")
+
+        monkeypatch.setattr(Store, "get_file", full)
+        assert _run(made) == worker.REFUSED
+        assert "No space left on device" in _ended(made)["error"]
+
+
+class TestEndedByTheQueue:
+    def test_sigterm_ends_the_command_and_the_job_as_stopped(self, made: Dict[str, Path]) -> None:
+        """Row 11: Prefect's cancel is SIGTERM to the run's process group; the job still ends in its ended.json."""
+        import os
+        import signal
+
+        _job(made["store"], made["origin"], "wait-for-stop", made["script"])
+
+        def cancel_once_running() -> None:
+            progress = made["store"] / worker.PROGRESS
+            end = time.time() + 20
+            while time.time() < end:
+                if progress.is_file() and "halfway" in progress.read_text():
+                    os.kill(os.getpid(), signal.SIGTERM)
+                    return
+                time.sleep(0.02)
+
+        threading.Thread(target=cancel_once_running, daemon=True).start()
+        started = time.time()
+        assert _run(made) == worker.STOPPED
+        assert time.time() - started < 15, "the command was ended, not waited for"
+        assert _ended(made) | {"at": 0} == {
+            "exit": 3,
+            "stop_asked": True,
+            "error": "stopped: ended by the queue",
+            "at": 0,
+        }
+        assert not (made["store"] / "result").exists()
+        assert signal.getsignal(signal.SIGTERM) is not None

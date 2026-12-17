@@ -137,3 +137,27 @@ def test_a_url_of_another_kind_is_refused() -> None:
 
 def _files(root: Path) -> List[str]:
     return sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file())
+
+
+class TestAFolderGotCutShort:
+    def test_leaves_what_was_there_and_no_staging(
+        self, store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        store.put_folder(_folder(tmp_path / "out"), "r")
+        into = tmp_path / "back"
+        into.mkdir()
+        (into / "kept").write_text("before")
+        real = Store.get_file
+        got: List[str] = []
+
+        def broken(self: Store, name: str, local: Path) -> None:
+            if got:
+                raise OSError("the connection dropped")
+            got.append(name)
+            real(self, name, local)
+
+        monkeypatch.setattr(Store, "get_file", broken)
+        with pytest.raises(OSError, match="the connection dropped"):
+            store.get_folder("r", into)
+        assert _files(into) == ["kept"] and (into / "kept").read_text() == "before"
+        assert [p.name for p in tmp_path.iterdir() if p.name.startswith(".back")] == []

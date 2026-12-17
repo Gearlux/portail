@@ -28,6 +28,10 @@ from portail.remote import RemoteError
 PART = ".part"
 
 
+class Unreachable(RemoteError):
+    """A host that does not answer: asked again later, unlike a host refused or a file missing."""
+
+
 def _sftp_class() -> Any:
     """fsspec's SFTP file system, refusing a host whose key is not known (fsspec's own adds any host it meets)."""
     import paramiko
@@ -54,7 +58,7 @@ def _sftp_class() -> Any:
                     f"{self.host} is not a known host ({exc}) — log in once with ssh to add its key to known_hosts"
                 ) from exc
             except OSError as exc:
-                raise RemoteError(f"{self.host} cannot be reached: {exc}") from exc
+                raise Unreachable(f"{self.host} cannot be reached: {exc}") from exc
             self.ftp = self.client.open_sftp()
 
     return KnownHostsSFTP
@@ -94,6 +98,16 @@ class Store:
         """The same folder through a connection of its own (one per thread)."""
         known = Path(self._known_hosts) if self._known_hosts else None
         return Store(self.url, known_hosts=known, system_hosts=self._system_hosts)
+
+    def reconnect(self) -> None:
+        """The connection dropped: the next use makes a new one."""
+        found, self._fs = self._fs, None
+        client = getattr(found, "client", None)
+        if client is not None:
+            try:
+                client.close()
+            except Exception:  # noqa: BLE001 - a connection that is gone already
+                pass
 
     @property
     def fs(self) -> Any:
@@ -267,4 +281,4 @@ class Store:
             pass
 
 
-__all__ = ["PART", "Store"]
+__all__ = ["PART", "Store", "Unreachable"]

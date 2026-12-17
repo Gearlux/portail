@@ -211,6 +211,12 @@ class TestPoll:
             time.sleep(0.1)
         assert _run_of(made, handle)["attempt"] == 1
 
+    def test_prefect_busy_a_moment_is_asked_again(self, made: Dict[str, Any], prefect: FakePrefect) -> None:
+        handle = made["runner"].submit(made["work"])
+        prefect.busy = 2
+        assert made["runner"].poll(handle).phase == "queued"
+        assert prefect.busy == 0
+
     def test_prefect_out_of_reach_raises_so_the_job_keeps_running(
         self, made: Dict[str, Any], prefect: FakePrefect
     ) -> None:
@@ -419,3 +425,59 @@ class TestTheCommands:
         prefect.online("gpu", "studio")
         assert self._portail(["pools", "--settings", str(file)], monkeypatch) == 0
         assert "gpu  READY  1 worker online: studio" in capsys.readouterr().out
+
+
+class TestOneRunPerKey:
+    """Row 2: work with a ``key`` holds ``keys/<key>.json`` in the store while its run goes on; a second submit of the
+    key follows that run, submitting nothing."""
+
+    def test_a_second_submit_of_a_key_follows_the_first_run(self, made: Dict[str, Any], prefect: FakePrefect) -> None:
+        work = {**made["work"], "key": "embed:pictures/0cadcd84"}
+        first = made["runner"].submit(work)
+        other = PrefectRunner(prefect.api, made["store"], "gpu")
+        assert other.submit(work) == first
+        assert len(prefect.runs_of("gpu")) == 1
+        assert len(list((made["folder"] / "runs").iterdir())) == 1, "nothing put for the second"
+
+    def test_a_key_whose_run_ended_runs_again(self, made: Dict[str, Any], prefect: FakePrefect) -> None:
+        work = {**made["work"], "key": "k1"}
+        first = made["runner"].submit(work)
+        _write(made, first, worker.ENDED, {"exit": 0, "stop_asked": False, "error": ""})
+        second = made["runner"].submit(work)
+        assert second != first and len(prefect.runs_of("gpu")) == 2
+
+    def test_two_submits_at_once_make_one_run(self, made: Dict[str, Any], prefect: FakePrefect) -> None:
+        import threading
+
+        work = {**made["work"], "key": "k2"}
+        handles: List[str] = []
+        start = threading.Barrier(4)
+
+        def submit() -> None:
+            start.wait(5)
+            handles.append(PrefectRunner(prefect.api, made["store"], "gpu").submit(work))
+
+        threads = [threading.Thread(target=submit) for _ in range(4)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(20)
+        assert len(set(handles)) == 1 and len(prefect.runs_of("gpu")) == 1
+
+
+class TestAStopIgnored:
+    def test_is_cancelled_in_prefect_after_its_grace(self, made: Dict[str, Any], prefect: FakePrefect) -> None:
+        """Row 11: a run still running ``stop_grace_s`` after its stop is cancelled; Prefect ends its process."""
+        runner = PrefectRunner(prefect.api, made["store"], "gpu", stop_grace_s=0.2)
+        handle = runner.submit(made["work"])
+        run = _run_of(made, handle)["flow_run"]
+        prefect.set(run, "RUNNING")
+        runner.stop(handle)
+        assert runner.poll(handle).phase == "running" and prefect.runs[run]["state_type"] == "RUNNING"
+        time.sleep(0.3)
+        runner.poll(handle)
+        assert prefect.runs[run]["state_type"] == "CANCELLING"
+        prefect.set(run, "CANCELLED")
+        assert runner.poll(handle) == Progress(
+            "stopped", message="stopped — cancelled in Prefect, the stop not taken up in time"
+        )

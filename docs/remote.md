@@ -159,6 +159,34 @@ the job's attempt. `poll` reads Prefect's state and the job folder:
 
 A worker writes `alive` every 10 s while it runs; a run whose `alive` has not changed for `lease_s` (120 s, by the
 server's own clock) is set CRASHED and submitted again. A worker that was given up finds another attempt in
-`run.json` and puts nothing back. `stop` writes the `stop` mark: a run no worker took is cancelled, a running one
-stops between records. `fetch` gets `result/` once its last file is there.
+`run.json` and puts nothing back. `stop` writes the `stop` mark with the time it was asked: a run no worker took is
+cancelled, a running one stops between records; one still running `stop_grace_s` (120 s) later is cancelled in
+Prefect, which ends its process (SIGTERM), and `portail worker run` ends the command and writes `ended.json` as
+stopped. `fetch` gets `result/` once its last file is there.
+
+Work with a `key` holds `keys/<key>.json` in the store while its run goes on, created only if it is not there: a
+second submit of the same key — from another workspace or another machine — answers that run's handle and submits
+nothing. A key whose run ended (its `ended.json`, a flow run that ended) is taken over by the next submit.
+
+## When something fails
+
+A result is put back whole or not at all, so running a job again is always safe. Each failure below has its test;
+the slow ones run on a real Prefect with two workers and two SFTP servers (`tests/test_remote_failures.py`, with
+`PORTAIL_TEST_PREFECT`).
+
+| failure | what happens | proven by |
+|---|---|---|
+| the worker is killed mid-run | its `alive` stops changing; after `lease_s` the run is set CRASHED and submitted again, and another worker finishes it | `test_remote_failures.py::test_a_worker_killed_mid_run_is_taken_over_by_the_other`, `test_prefect_queue.py` |
+| the same key is submitted twice | one run; the second submit follows it | `test_remote_failures.py::test_two_submits_of_one_key_at_once_make_one_run`, `test_prefect_queue.py::TestOneRunPerKey` |
+| a cached file is truncated or changed | fetched again; a file its origin holds otherwise fails the job before it runs, naming the file | `test_remote_cache.py::TestHolding` |
+| the data changed after the submit | refused before the command runs, naming the file and both times | `test_remote_cache.py::TestHolding` |
+| the origin is out of reach | asked again with a growing wait (2 s doubling to 60 s), the job saying `origin of $ROOT unreachable since HH:MM`; failed after `origin_wait_s` (600 s) | `test_remote_failures.py::test_an_origin_out_of_reach_is_said_and_waited_for`, `test_remote_cache.py::TestAnOriginOutOfReach` |
+| the cache's disk is full | unpinned files are evicted first; a manifest larger than the cache is refused before anything is fetched; a disk that fills ends the job with its error in `ended.json` | `test_remote_cache.py::TestEviction`, `test_worker_run.py::TestAnyError` |
+| the Prefect server restarts | the workers reconnect and the run carries on | `test_remote_failures.py::test_prefect_restarted_mid_run_loses_nothing` |
+| the server that submitted restarts | `Jobs.reattach` follows the run on from `remote_jobs.jsonl` and fetches it | `test_remote_failures.py::test_this_server_restarted_follows_the_run_on`, `test_remote_jobs.py` |
+| the fetch of a result is cut short | nothing is left at its place; fetched again from the start | `test_remote_store.py::TestAFolderGotCutShort`, `test_remote_jobs.py` |
+| ■ stop | the stop mark, read between records; Prefect's cancel after `stop_grace_s`; nothing is put back | `test_prefect_real.py`, `test_prefect_queue.py::TestAStopIgnored`, `test_worker_run.py::TestEndedByTheQueue` |
+| no worker online in the pool | `queued — no worker online in <pool>` | `test_remote_failures.py::test_no_worker_online_is_said` |
+
+A worker's code that differs from the sender's is the app's to refuse: its bundle names its code.
 

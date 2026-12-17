@@ -21,10 +21,12 @@ Example::
         subprocess.run(argv, env={**os.environ, **roots})
 """
 
+import errno
 import fcntl
 import json
 import os
 import re
+import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
@@ -33,12 +35,17 @@ from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Tuple
 from loggair import get_logger
 
 from portail.remote import RemoteError
-from portail.remote.store import Store
+from portail.remote.store import Store, Unreachable
 
 logger = get_logger(__name__)
 
 DATA, PINS, INDEX, LOCK = "data", "pins", "index.json", "lock"
 UNITS = {"": 1, "K": 2**10, "M": 2**20, "G": 2**30, "T": 2**40}
+#: How long an origin out of reach is asked again before the job fails, and the first wait between two asks (it
+#: doubles, to at most a minute).
+ORIGIN_WAIT_S, BACKOFF_S, BACKOFF_MAX_S = 600.0, 2.0, 60.0
+#: Errors of this machine's disk, never taken for an origin out of reach.
+HERE = (errno.ENOSPC, errno.EDQUOT, errno.EROFS)
 
 Told = Callable[[int, int, str], None]
 
@@ -62,9 +69,13 @@ def named(entry: Mapping[str, Any]) -> Tuple[str, str]:
 class Cache:
     """The files kept under ``folder``, at most ``max_bytes`` of them."""
 
-    def __init__(self, folder: Path, *, max_bytes: int) -> None:
+    def __init__(
+        self, folder: Path, *, max_bytes: int, origin_wait_s: float = ORIGIN_WAIT_S, backoff_s: float = BACKOFF_S
+    ) -> None:
         self.folder = Path(folder).expanduser()
         self.max_bytes = int(max_bytes)
+        self.origin_wait_s = float(origin_wait_s)
+        self.backoff_s = float(backoff_s)
 
     def root(self, name: str) -> Path:
         """The folder root ``name`` is read from."""
@@ -130,7 +141,15 @@ class Cache:
             told(0, total, f"fetching data: 0 of {len(missing)} file(s)")
         for number, (entry, root, path) in enumerate(missing, 1):
             origin = origins[root]
-            there = origin.info(path)
+
+            def say(message: str) -> None:
+                if told is not None:
+                    told(done, total, f"fetching data: {message}")
+
+            try:
+                there = self._reaching(origin, root, lambda: origin.info(path), say)
+            except FileNotFoundError as exc:
+                raise RemoteError(f"{entry['file']} is not at its origin") from exc
             if int(there["size"]) != int(entry["size"]):
                 raise RemoteError(
                     f"{entry['file']} is {int(there['size'])} bytes at its origin, {int(entry['size'])} bytes where "
@@ -145,7 +164,7 @@ class Cache:
             local.parent.mkdir(parents=True, exist_ok=True)
             temporary = local.with_name(f"{local.name}.{os.getpid()}.{uuid.uuid4().hex[:6]}.part")
             try:
-                origin.get_file(path, temporary)
+                self._reaching(origin, root, lambda: origin.get_file(path, temporary), say)
                 os.utime(temporary, (there["mtime"], there["mtime"]))
                 os.replace(temporary, local)
             finally:
@@ -155,6 +174,35 @@ class Cache:
             done += int(entry["size"])
             if told is not None:
                 told(done, total, f"fetching data: {number} of {len(missing)} file(s)")
+
+    def _reaching(self, origin: Store, root: str, call: Callable[[], Any], say: Callable[[str], None]) -> Any:
+        """``call()``, asked again while the origin is out of reach — a growing wait, said — until ``origin_wait_s``.
+
+        A file missing, a refusal (a host not known, a login refused) or an error of the data is no reach: raised."""
+        since: Optional[float] = None
+        wait = self.backoff_s
+        while True:
+            try:
+                return call()
+            except (FileNotFoundError, PermissionError):
+                raise
+            except Exception as exc:  # noqa: BLE001 - which of the transport's errors is "out of reach" varies
+                if isinstance(exc, RemoteError) and not isinstance(exc, Unreachable):
+                    raise
+                if isinstance(exc, OSError) and exc.errno in HERE:
+                    raise  # this machine's disk, not the origin
+                now = time.time()
+                since = since if since is not None else now
+                at = time.strftime("%H:%M", time.localtime(since))
+                if now - since >= self.origin_wait_s:
+                    raise RemoteError(
+                        f"the origin of ${root} has been unreachable since {at} ({now - since:.0f} s): {exc}"
+                    ) from exc
+                say(f"origin of ${root} unreachable since {at} — {exc}")
+                logger.warning(f"cache: the origin of ${root} is out of reach ({exc}); asked again in {wait:.0f} s")
+                origin.reconnect()
+                time.sleep(wait)
+                wait = min(wait * 2, BACKOFF_MAX_S)
 
     def _make_room(self, index: Dict[str, Any], needed: int, held: set) -> None:
         """Least recently used files not pinned by any live job evicted until ``needed`` more bytes fit."""

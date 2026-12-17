@@ -23,6 +23,8 @@ class FakePrefect:
         self.workers: Dict[str, List[Dict[str, Any]]] = {}
         self.asked: List[Tuple[str, str, Any]] = []
         self.down = False
+        #: How many requests to come are answered 503, as a busy server does.
+        self.busy = 0
         self._lock = threading.Lock()
         fake = self
 
@@ -41,7 +43,8 @@ class FakePrefect:
             def _handle(self, method: str) -> None:
                 length = int(self.headers.get("content-length") or 0)
                 body = json.loads(self.rfile.read(length) or b"null") if length else None
-                if fake.down:
+                if fake.down or fake.busy > 0:
+                    fake.busy -= 1
                     self._answer(503, {"detail": "down"})
                     return
                 if fake.auth is not None:
