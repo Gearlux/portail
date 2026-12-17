@@ -37,6 +37,16 @@ A `null` in a list is a value nobody has: a gap in a line, a point left out, `�
 draws three bars, 25 %, 100 % and 50 % high, the x axis ticked `0 10 20 30` and named `width (px)` under them, the y
 axis ticked `0 2 4 6 8` at their left.
 
+## A matrix's ends
+
+A matrix that carries `ends` — `{"better": "higher" | "lower", "best": "closest", "worst": "farthest"}`, the two
+words optional (`best`, `worst`) — is drawn with its ends shown: each number tinted from blue (better) to red (worse);
+the highest and the lowest cell marked ▲ ▼, outlined, their row and column lit, and both named in a line under the
+table; in each row, its best cell underlined and its worst underlined dotted, the words saying which is which. A
+square matrix, whose columns name its rows, leaves its diagonal (a row against itself) out of all of these; ends that
+are alike mark nothing. Without `ends` a matrix is plain numbers. recordstream's own forms carry no `ends`: a page
+adds it to a matrix whose numbers are a measure with a better end.
+
 ## A table's rows in another order
 
 A page that lets its tables' rows be dragged into another order hands `drawPayload` the order it keeps, under a key

@@ -108,6 +108,57 @@
   Portail.rowsInOrder = inOrder;
   const sameNames = (a, b) => a.length === b.length && new Set(a.map(String)).size === new Set([...a, ...b].map(String)).size;
 
+  // A matrix's ends (`m.ends`: {better: "higher" | "lower", best, worst}, the two words optional): each number cell
+  // tinted blue (better) → red (worse); the highest and the lowest cell marked ▲ ▼, their row and column lit, and named
+  // in a line under the table; in each row, its best cell underlined and its worst underlined dotted. A square matrix
+  // (its columns name its rows) leaves its diagonal out — a row against itself. Ends that are alike mark nothing.
+  function matrixEnds(m, square) {
+    const higher = m.ends.better !== "lower";
+    const [bestWord, worstWord] = [m.ends.best || "best", m.ends.worst || "worst"];
+    const counted = (i, j) => finite(m.values[i][j]) && !(square && m.rows.labels[i] === m.columns.labels[j]);
+    const cells = [];
+    m.values.forEach((row, i) => row.forEach((v, j) => { if (counted(i, j)) cells.push({ i, j, v }); }));
+    const numbers = m.values.flat().filter(finite);
+    const [low, high] = [Math.min(...numbers), Math.max(...numbers)];
+    let top = null;
+    let bottom = null;
+    for (const c of cells) {
+      if (!top || c.v > top.v) top = c;
+      if (!bottom || c.v < bottom.v) bottom = c;
+    }
+    if (!top || top.v === bottom.v) top = bottom = null;
+    const inRow = m.values.map((row, i) => {
+      const there = cells.filter((c) => c.i === i);
+      const most = there.reduce((a, c) => (!a || c.v > a.v ? c : a), null);
+      const least = there.reduce((a, c) => (!a || c.v < a.v ? c : a), null);
+      if (!most || most.v === least.v) return {};
+      return higher ? { best: most.j, worst: least.j } : { best: least.j, worst: most.j };
+    });
+    const tint = (v) => {
+      let t = high > low ? (v - low) / (high - low) : 0.5;
+      if (higher) t = 1 - t;
+      return `rgba(${Math.round(79 + t * 165)}, ${Math.round(193 - t * 58)}, ${Math.round(255 - t * 142)}, 0.35)`;
+    };
+    const is = (end, i, j) => end && end.i === i && end.j === j;
+    const marked = (axis, k) => [top, bottom].some((end) => end && end[axis === "row" ? "i" : "j"] === k);
+    const cell = (i, j) => {
+      const v = m.values[i][j];
+      const end = is(top, i, j) ? "highest" : is(bottom, i, j) ? "lowest" : "";
+      const side = inRow[i].best === j ? "best" : inRow[i].worst === j ? "worst" : "";
+      const style = finite(v) ? ` style="background:${tint(v)}"` : "";
+      const said = [end && `the ${end}`, side && `the ${side === "best" ? bestWord : worstWord} in its row`].filter(Boolean).join(" — ");
+      const sign = end ? `<span class="portail-end-sign">${end === "highest" ? "▲" : "▼"}</span>` : "";
+      return `<td${style}${end ? ` data-end="${end}"` : ""}${side ? ` data-row-end="${side}"` : ""}${said ? ` title="${esc(said)}"` : ""}>${sign}${esc(shown(v))}</td>`;
+    };
+    const named = (end, word) => (end ? `<span>${word} ${esc(m.rows.labels[end.i])} → ${esc(m.columns.labels[end.j])}: ${esc(shown(end.v))}</span>` : "");
+    const lines = [named(top, "▲ highest"), named(bottom, "▼ lowest")];
+    if (inRow.some((one) => one.best != null)) {
+      lines.push(`<span class="portail-muted">in each row: <span class="portail-row-best">${esc(bestWord)}</span> underlined, <span class="portail-row-worst">${esc(worstWord)}</span> dotted</span>`);
+    }
+    const text = lines.filter(Boolean).join("");
+    return { marked, cell, lines: text ? `<p class="portail-matrix-ends">${text}</p>` : "" };
+  }
+
   // `rows` ({key, order}, optional): the rows drawn in `order` and each marked to be dragged (`Portail.dragRows`) — a
   // matrix whose columns name its rows takes its columns in the same order, so the diagonal stays the diagonal.
   function table(p, rows) {
@@ -115,12 +166,15 @@
     const open = `<table class="portail-payload-table"${rows ? ` data-row-order="${esc(rows.key)}"` : ""}>`;
     if (p.matrix) {
       const m = p.matrix;
+      const square = sameNames(m.rows.labels, m.columns.labels);
       const order = inOrder(m.rows.labels, rows ? rows.order : []);
-      const across = inOrder(m.columns.labels, rows && sameNames(m.rows.labels, m.columns.labels) ? rows.order : []);
-      const head = `<tr><th>${esc(m.rows.title)}</th>${across.map((j) => `<th>${esc(m.columns.labels[j])}</th>`).join("")}</tr>`;
-      const body = order.map((i) => `<tr${marked(m.rows.labels[i])}><th class="name">${esc(m.rows.labels[i])}</th>`
-        + `${across.map((j) => `<td>${esc(shown(m.values[i][j]))}</td>`).join("")}</tr>`);
-      return `${open}${head}${body.join("")}</table>`;
+      const across = inOrder(m.columns.labels, rows && square ? rows.order : []);
+      const e = m.ends ? matrixEnds(m, square) : null;
+      const lit = (axis, k) => (e && e.marked(axis, k) ? ' class="portail-end-marked"' : "");
+      const head = `<tr><th>${esc(m.rows.title)}</th>${across.map((j) => `<th${lit("column", j)}>${esc(m.columns.labels[j])}</th>`).join("")}</tr>`;
+      const body = order.map((i) => `<tr${marked(m.rows.labels[i])}><th class="name${e && e.marked("row", i) ? " portail-end-marked" : ""}">${esc(m.rows.labels[i])}</th>`
+        + `${across.map((j) => (e ? e.cell(i, j) : `<td>${esc(shown(m.values[i][j]))}</td>`)).join("")}</tr>`);
+      return `${open}${head}${body.join("")}</table>${e ? e.lines : ""}`;
     }
     const names = p.columns.length ? p.columns[0].values : [];
     const head = `<tr>${p.columns.map((c) => `<th>${esc(c.name)}</th>`).join("")}</tr>`;

@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **A matrix shows its ends.** A table payload's `matrix.ends` (`{better, best, worst}`) tints each cell,
+  marks the highest and lowest off the diagonal (▲ ▼, their row and column lit, named under the table) and each
+  row's best (underlined) and worst (dotted).
 - **A table's rows dragged into another order.** `drawPayload(answer, {rows: {key, order}})` draws a table's rows in
   `order` (a square matrix's columns too) and marks them; `Portail.dragRows(root, save)` hands the order a row was
   dragged into to `save(key, names)`, for the page to keep.

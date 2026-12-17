@@ -168,6 +168,59 @@ class TestATablesRowsInAnotherOrder:
         assert page.evaluate("window.saved") == [["confusion", ["bird", "cat", "dog"]]]
 
 
+# Distances between three groups: lower is closer; the diagonal (each against itself) holds the smallest numbers.
+DISTANCES = {
+    "payload": "table",
+    "columns": [],
+    "matrix": {
+        "rows": {"title": "distance", "labels": ["a", "b", "c"]},
+        "columns": {"title": "distance", "labels": ["a", "b", "c"]},
+        "values": [[0.0, 0.2, 0.9], [0.3, 0.01, 0.5], [0.8, 0.4, 0.02]],
+        "ends": {"better": "lower", "best": "closest", "worst": "farthest"},
+    },
+}
+ENDS = """[...document.querySelectorAll('#out td')].filter((td) => td.dataset.end || td.dataset.rowEnd)
+  .map((td) => [td.parentElement.dataset.row || td.parentElement.querySelector('th').textContent,
+                td.textContent, td.dataset.end || '', td.dataset.rowEnd || ''])"""
+
+
+class TestAMatrixsEnds:
+    def test_the_highest_and_lowest_off_the_diagonal_and_each_rows_ends_are_marked(self, page: Any) -> None:
+        assert _drawn(page, DISTANCES, ENDS) == [
+            ["a", "▼0.2000", "lowest", "best"],
+            ["a", "▲0.9000", "highest", "worst"],
+            ["b", "0.3000", "", "best"],
+            ["b", "0.5000", "", "worst"],
+            ["c", "0.8000", "", "worst"],
+            ["c", "0.4000", "", "best"],
+        ], "the diagonal's 0.01 and 0.02 are no row's end and no lowest"
+
+    def test_the_line_under_it_names_both_ends_and_the_rows_words(self, page: Any) -> None:
+        said = _drawn(page, DISTANCES, "document.querySelector('#out .portail-matrix-ends').innerText")
+        assert said.splitlines() == [
+            "▲ highest a → c: 0.9000",
+            "▼ lowest a → b: 0.2000",
+            "in each row: closest underlined, farthest dotted",
+        ]
+
+    def test_higher_better_turns_each_rows_best_around(self, page: Any) -> None:
+        similar = {**DISTANCES, "matrix": {**DISTANCES["matrix"], "ends": {"better": "higher"}}}
+        rows = _drawn(page, similar, ENDS)
+        assert [one[3] for one in rows if one[0] == "a"] == ["worst", "best"]
+
+    def test_the_row_and_column_of_an_end_are_lit(self, page: Any) -> None:
+        lit = _drawn(page, DISTANCES, "[...document.querySelectorAll('#out th.portail-end-marked')].map((th) => th.textContent)")
+        assert sorted(lit) == ["a", "b", "c"]  # a → c and a → b: row a, columns b and c
+
+    def test_without_ends_a_matrix_marks_nothing(self, page: Any) -> None:
+        marks = "document.querySelectorAll('#out [data-end], #out [data-row-end], #out .portail-matrix-ends, #out td[style]').length"
+        assert _drawn(page, MATRIX, marks) == 0
+
+    def test_ends_that_are_alike_mark_nothing(self, page: Any) -> None:
+        flat = {**DISTANCES, "matrix": {**DISTANCES["matrix"], "values": [[0, 1, 1], [1, 0, 1], [1, 1, 0]]}}
+        assert _drawn(page, flat, "document.querySelectorAll('#out [data-end], #out [data-row-end], #out .portail-matrix-ends').length") == 0
+
+
 class TestASeries:
     def test_one_line_of_bins_is_a_bar_per_bin_as_tall_as_its_share_of_the_highest(self, page: Any) -> None:
         heights = _drawn(
