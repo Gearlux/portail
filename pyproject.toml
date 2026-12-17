@@ -41,8 +41,13 @@ requires-python = ">=3.12"
 # The MCP server base (portail.mcp). SDK 2.x: mcp.server.mcpserver.MCPServer — the 1.x module path does not exist
 # in 2.x and vice versa, hence the floor.
 mcp = ["liquifai[mcp]>=0.5.0"]
+# Work run on another machine (portail.remote, `portail worker run`): a store or origin reached over SFTP. Imported
+# only when a store is used. 2026.6.0 / 5.0.0 are the floors the suite runs on.
+remote = ["fsspec>=2026.6.0", "paramiko>=5.0.0"]
 dev = [
     "mcp>=2.0",
+    "fsspec>=2026.6.0",
+    "paramiko>=5.0.0",
     "black>=24.0.0,<25.0.0",
     "isort>=5.13.0,<6.0.0",
     "flake8>=6.0.0,<8.0.0",

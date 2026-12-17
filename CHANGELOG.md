@@ -7,6 +7,12 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Work on another machine: a store, a cache and `portail worker run`** (the `remote` extra). `portail.remote.store.
+  Store` is a folder by `file://` or `sftp://` URL, every file written whole or not at all and a folder's named file
+  last; `portail.remote.cache.Cache` keeps a worker's copy of the files a job's manifest names, fetched once from each
+  root's origin, checked, pinned while held and evicted least recently used; `portail worker run <job URL>` fetches a
+  job's bundle, holds its data, runs its command over the cache's copy, passes on its progress and a stop, and puts its
+  result back.
 - **A job whose work runs on another machine.** `Jobs.start_remote(key, title, runner, work, kind=, into=)` hands the
   work to a `portail.jobs.remote.Runner` (`submit`, `poll`, `stop`, `fetch`), follows it and fetches its result; the
   job's new `phase` says `queued`, `fetching` or `running`, its `status` stays `running` until it ended. A running one

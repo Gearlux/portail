@@ -820,3 +820,31 @@ Usage: [`jobs.md`](jobs.md). Pins: `tests/test_remote_jobs.py`.
 **What you may change.** `LOOK_S`, `FETCH_TRIES`, and what a line keeps. Do not give a remote job a `status` a local
 one cannot have, do not end it on a runner out of reach, and do not submit a run again on a restart.
 
+## 26. Work on another machine moves folders through a store, and a worker holds its data in a cache
+
+**Context.** A remote job (§25) needs a place for its bundle and result, and a worker needs the files the job reads.
+There was no results store, no data origin and no cache. Shared file systems are not on every worker, and a cloud
+worker reaches only what is offered over the network.
+
+**Decision.** `portail.remote`:
+
+- A **store** is a folder by URL, `file://` or `sftp://` (fsspec, paramiko, the `remote` extra). A file is written
+  under a temporary name and renamed; a folder's named file goes last (`put_folder(last=)`), a folder is fetched into
+  staging and renamed; `create` makes a mark for one caller only. An SFTP host is trusted only by a known key.
+- A **cache** holds a job's files by a MANIFEST of rooted names (`$NAME#path`, size, whole-second time): fetched from
+  each root's origin once, checked against the origin before and the manifest after, time set to the origin's, pinned
+  while held, the least recently used evicted down to a size; one fetcher at a time through a lock file.
+- **`portail worker run <job>`** runs one job folder (`job.json`, `bundle/`) end to end: the command's roots set to
+  the cache's copies, its progress copied and a stop passed on every 10 s, the result put back with `done.json`
+  last, `ended.json` (exit, stop asked, error) last of all.
+
+**Consequences.** A command a worker runs knows nothing of stores: it reads a bundle and its roots, and writes `out/`
+with `progress.json`, a file written last, and exit 3 when a `stop` mark stopped it. A queue (Prefect, a cluster)
+only has to start `portail worker run` with a job's URL. The fetch holds the lock for the whole fetch: a job whose
+files are all cached waits for another's fetch. Usage: [`remote.md`](remote.md). Pins: `tests/test_remote_store.py`,
+`tests/test_remote_cache.py`, `tests/test_worker_run.py`.
+
+**What you may change.** The cache's index and eviction order, the look interval, more URL kinds. Do not write a
+file under its own name before it is whole, do not trust a host on first sight, do not run a command before every
+file of its manifest is checked, and do not write the result's last file or `ended.json` before what they vouch for.
+

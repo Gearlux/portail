@@ -170,3 +170,6 @@ jobs.reattach({"prefect": runner}, handles, {"embed": keep_it})
 A line naming a runner or a kind the server does not have is a job that fails at once, saying so; the line stays
 for a server that has them.
 
+What such a run moves — the bundle out and the result back through a store, the data through a worker's cache — and
+the worker that runs one job (`portail worker run`) are [docs/remote.md](remote.md).
+

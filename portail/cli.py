@@ -791,6 +791,46 @@ def list_apps() -> None:
         print(f"{name:<{width}}  {text}")
 
 
+worker_app = LiquifyApp(name="worker", description="Run work a server sent to this machine.", strict_flags=True)
+app.add_app(worker_app, "worker")
+
+COMPUTE_SETTINGS = "~/.portail/compute.yaml"
+CACHE_FOLDER = "~/.cache/portail"
+
+
+@worker_app.command(name="run", positionals=["job"])
+def worker_run(
+    job: str = "", cache: str = CACHE_FOLDER, cache_max: str = "100G", settings: str = COMPUTE_SETTINGS
+) -> None:
+    """Run ONE job: the job folder's bundle fetched, the files it reads held in this machine's cache, its command run,
+    its result put back (``portail.remote.worker``).
+
+    Args:
+        job: The job folder's URL (``file:///…`` or ``sftp://[user@]host/…``).
+        cache: The cache's folder.
+        cache_max: The most the cache keeps (``500G``, ``64M``).
+        settings: This machine's settings: ``origin: {DATA_ROOT: <url>, …}`` and ``known_hosts: <file>``.
+    """
+    from portail.remote import RemoteError
+    from portail.remote.cache import Cache, size_of
+    from portail.remote.store import Store
+    from portail.remote.worker import compute_config, run
+
+    try:
+        said = compute_config(Path(settings))
+        known_hosts = Path(said["known_hosts"]).expanduser() if said.get("known_hosts") else None
+        origins = {
+            str(root): Store(str(url), known_hosts=known_hosts) for root, url in (said.get("origin") or {}).items()
+        }
+        held = Cache(Path(cache), max_bytes=size_of(cache_max))
+        folder = Store(job, known_hosts=known_hosts)
+    except RemoteError as exc:
+        raise SystemExit(f"portail worker run: {exc}") from exc
+    code = run(folder, held, origins, origins_from=str(Path(settings).expanduser()))
+    if code:
+        raise SystemExit(code)
+
+
 def main() -> None:
     """The ``portail`` command."""
     app.run()
@@ -805,4 +845,5 @@ __all__ = [
     "list_apps",
     "main",
     "server_line",
+    "worker_run",
 ]
