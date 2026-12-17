@@ -84,7 +84,7 @@ where = ["."]
 include = ["portail*"]
 
 [tool.setuptools.package-data]
-portail = ["py.typed", "web/static/*"]
+portail = ["py.typed", "web/static/*", "remote/flow/*.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -124,4 +124,9 @@ explicit_package_bases = true
 # The workspace's own packages are editable installs, which mypy run inside this folder does not see.
 [[tool.mypy.overrides]]
 module = ["liquifai.*", "loggair.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# The flow file runs in Prefect's own environment; Prefect is never installed in portail's.
+module = ["prefect", "prefect.*"]
 ignore_missing_imports = true

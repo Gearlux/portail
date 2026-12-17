@@ -10,7 +10,8 @@ is managed from the command line. portail holds everything that does not depend 
 - **the page's shell**: `/api/meta`, the ⏻ and ↻ buttons, and every open page told when its server goes;
 - **jobs**: background work with its progress and a cooperative stop
   ([docs/jobs.md](https://github.com/Gearlux/portail/blob/main/docs/jobs.md)), and work run on another machine:
-  a store over SFTP, a worker's data cache and **`portail worker run`**
+  a store over SFTP, a worker's data cache, **`portail worker run`**, and Prefect as the queue (**`portail pool
+  create`**, **`portail pools`**, **`portail worker start`**)
   ([docs/remote.md](https://github.com/Gearlux/portail/blob/main/docs/remote.md));
 - **a table's columns**: resized by their headers, a long value cut at either end
   ([docs/columns.md](https://github.com/Gearlux/portail/blob/main/docs/columns.md));

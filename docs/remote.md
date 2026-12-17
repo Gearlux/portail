@@ -1,4 +1,4 @@
-# Work on another machine: the store, the cache and the worker
+# Work on another machine: the store, the cache, the worker and the queue
 
 `portail.remote` holds what a run on another machine moves and the worker that runs it. Install it with the
 `remote` extra (`pip install portail[remote]`: fsspec and paramiko, for SFTP). How the server follows such a run is
@@ -91,3 +91,74 @@ origin:
   DATA_ROOT: sftp://me@files.local/srv/data
 known_hosts: ~/.ssh/known_hosts_workers     # optional, read beside ~/.ssh/known_hosts
 ```
+
+## Prefect as the queue
+
+Prefect 3 is the queue and the registry of workers. It runs in an environment of its own — `uv tool install
+prefect` — on the machine that serves it and on every worker; portail talks to its REST API and never imports it.
+
+### The server
+
+```bash
+PREFECT_SERVER_ANALYTICS_ENABLED=false prefect server start --host 0.0.0.0 --port 4200
+```
+
+`PREFECT_SERVER_API_AUTH_STRING=user:password` makes it ask a login; portail sends `PREFECT_API_AUTH_STRING`.
+Every machine names it in its settings:
+
+```yaml
+prefect:
+  api: http://files.local:4200/api
+```
+
+### A pool
+
+```bash
+portail pool create gpu        # a process work pool, the flow portail-job and its deployment portail-job/gpu
+portail pools                  # gpu  READY  2 workers online: studio, rig
+```
+
+Made again, a pool changes nothing; a Prefect pool of that name of another type is refused.
+
+### A worker
+
+```bash
+portail worker start --pool gpu --name rig --limit 1 --cache ~/.cache/portail --cache-max 500G
+```
+
+It checks, naming what fails: the settings name Prefect, Prefect answers, the pool is made, every origin answers,
+the cache's folder can be written, the `prefect` command is found (`--prefect` names another). Then it starts
+`prefect worker start --pool gpu --type process --name rig --limit 1`, with the flow's folder first on `PYTHONPATH`:
+the deployment's entrypoint, `portail_flow:run_job`, is a file of portail's that imports only Prefect, so Prefect's
+environment needs nothing of portail. Each run of the flow is `portail worker run <job> --attempt <flow run id>` with
+the cache and settings given here.
+
+### The runner
+
+```python
+from portail.remote.prefect_queue import PrefectRunner
+
+runner = PrefectRunner("http://files.local:4200/api", Store("sftp://me@files.local/srv/portail"), "gpu")
+job = jobs.start_remote("embed:cifar", "embed cifar", runner,
+                        {"bundle": "bundle", "argv": [...], "manifest": {...}, "last": "done.json"},
+                        kind="embed", into=staging, finished=keep_it, handles=handles)
+```
+
+`PrefectRunner` is a [`Runner`](jobs.md#a-remote-job): `submit` writes `runs/<id>/` (the bundle and `job.json`) in
+the store and starts a run of the pool's deployment on it, its handle `runs/<id>`; `run.json` says which flow run is
+the job's attempt. `poll` reads Prefect's state and the job folder:
+
+| Prefect, the job folder | the job |
+|---|---|
+| `ended.json` there | `done` (exit 0), `stopped` (exit 3), else `failed` with its `error` |
+| SCHEDULED, PENDING, PAUSED | `queued`, saying whether any worker is online in the pool |
+| RUNNING | the worker's `progress.json`: `fetching` or `running` |
+| CANCELLED | `stopped` before a worker took it |
+| CRASHED, or a worker silent for `lease_s` | submitted again, up to `tries` (2) attempts, then `failed` |
+| FAILED, COMPLETED without `ended.json` | `failed`, naming the state |
+
+A worker writes `alive` every 10 s while it runs; a run whose `alive` has not changed for `lease_s` (120 s, by the
+server's own clock) is set CRASHED and submitted again. A worker that was given up finds another attempt in
+`run.json` and puts nothing back. `stop` writes the `stop` mark: a run no worker took is cancelled, a running one
+stops between records. `fetch` gets `result/` once its last file is there.
+

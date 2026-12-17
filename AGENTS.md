@@ -10,7 +10,8 @@ The framework a workspace web app is built on, package `portail`: an app serves 
 Flask page and is managed from the command line, and portail holds everything that does not depend on what the
 workspace holds. Entry points: `portail.cli.add_lifecycle_commands` (an app's `open`, `workspace`, `stop`, `restart`,
 `list`), the `portail` command (`portail list`: every installed app's running servers; `portail worker run`: one
-job run on this machine), `web.mount_shell` and `types.Types`.
+job run on this machine; `portail worker start`, `portail pool create`, `portail pools`: Prefect as the queue),
+`web.mount_shell` and `types.Types`.
 Depends on liquifai, loggair, confluid, flask and pyyaml; the MCP SDK only behind the `mcp` extra; fsspec and
 paramiko only behind the `remote` extra.
 
@@ -23,12 +24,12 @@ paramiko only behind the `remote` extra.
 | `serving` | discovery by identity, `app_specs` (every installed app's `AppSpec`, `portail.apps`), the registry, the workspaces opened before, stop, the port conflict, `--background`, the browser, `Server`; a workspace's folder (`workspace_folder`, `scratch_folder`) |
 | `types` | `Types`: the workspace types an app and other packages ship, by entry-point group |
 | `hosted` | `Hosted`: an app served under a prefix of another app's server; `HostTab`: the host's hold on one that may not be installed |
-| `cli` | `Lifecycle`, `add_lifecycle_commands`, `server_line`, `list_apps`, `worker_run`, `main` |
+| `cli` | `Lifecycle`, `add_lifecycle_commands`, `server_line`, `list_apps`, `worker_run`, `worker_start`, `pool_create`, `pools`, `main` |
 | `web` | `shell` (`/api/meta`, ⏻, ↻, the workspaces opened before, `mount_shell`), `jobs` (`mount_jobs`: the jobs' two routes), `pages` (every open page told when its server goes and what its app publishes) |
 | `web/static/` | vanilla JS, no build step: `shell.js`, `server-events.js`, `layout.js`, `columns.js`, `payloads.js`, `slices.js`, `sort.js`, `tags.js`, `theme.js` (the page's theme) |
 | `layout` | `checked_layout`, the layout's shape rule on the server |
 | `jobs` | `Job`, `Jobs`: background work with its progress and a stop; `jobs.output` (`LoggedJobs`, `say`, `read`, `lines_in`, `teed`: what a job says, kept in a file), `jobs.history` (`History`: the ended jobs kept past a restart), `jobs.slow` (`Slow`: a slow request answered at once, followed by a job), `jobs.remote` (`Runner`, `Progress`, `Handles`: a job whose work runs on another machine) |
-| `remote` | `RemoteError`; `remote.store` (`Store`: a folder by `file://` or `sftp://` URL), `remote.cache` (`Cache`: a worker's copy of what its jobs read, by manifest), `remote.worker` (`run`: one job end to end, `portail worker run`) |
+| `remote` | `RemoteError`; `remote.store` (`Store`: a folder by `file://` or `sftp://` URL), `remote.cache` (`Cache`: a worker's copy of what its jobs read, by manifest), `remote.worker` (`run`: one job end to end, `portail worker run`), `remote.prefect_queue` (`PrefectRunner`, `create_pool`, `pools_of`, `start_worker`: Prefect as the queue, over its REST API), `remote/flow/portail_flow.py` (the flow a worker runs, Prefect's imports only) |
 | `mcp` | `make_server`, `ServerChoice`, `Target`: the MCP server base (the server class is `liquifai.mcp.LLMSafeMCPServer`) |
 | `query` | the filter language, `checked_slices`, `random_seed`, `shuffled`, `ordered` |
 | `protocols` | `Extent`, `Canvas`, `Recording`, `Recordings`, `Opener` |
@@ -36,7 +37,7 @@ paramiko only behind the `remote` extra.
 Docs by topic: `serving.md` (the lifecycle commands), `layout.md`, `columns.md`, `payloads.md`, `jobs.md`, `mcp.md`,
 `query.md` (the filter, slices, the sort, tags), `remote.md` (the store, the cache, `portail worker run`),
 `architecture.md`. `tests/demo_cli.py` and `tests/demo_folder_cli.py` are the demo apps the suite uses;
-`tests/sftp_server.py` is an SFTP server inside the test process.
+`tests/sftp_server.py` is an SFTP server and `tests/fake_prefect.py` a Prefect REST API inside the test process.
 
 ## Architecture decisions
 
@@ -54,7 +55,8 @@ Each is a record of `docs/architecture.md`, by number.
   the `mcp` extra.
 - A records list: §17 one filter language · §22 slices, the sort and tags · §23 a table's columns · §24 a payload
   drawn by its word · §18 the viewer's protocols.
-- The page: §19 jobs · §25 remote jobs · §26 the store, the cache and the worker · §20 the panes' layout.
+- The page: §19 jobs · §25 remote jobs · §26 the store, the cache and the worker · §27 Prefect as the queue · §20 the panes'
+  layout.
 
 ## Rules
 
@@ -260,6 +262,12 @@ Usage: [`docs/jobs.md`](docs/jobs.md), [`docs/mcp.md`](docs/mcp.md).
   the command only once every file of the manifest is present and checked, puts the result back only on exit 0, and
   writes `ended.json` last; fsspec and paramiko are imported only when a store is used (`tests/test_remote_store.py`,
   `tests/test_remote_cache.py`, `tests/test_worker_run.py`).
+- **Prefect is the queue, reached ONLY by its REST API** (`portail.remote.prefect_queue`, §27): nothing in portail
+  imports Prefect but the flow file `remote/flow/portail_flow.py`, which runs in Prefect's own environment and imports
+  nothing of portail. A job's state is its folder in the store (`run.json`, `alive`, `progress.json`, `ended.json`);
+  a lease is judged by `alive` CHANGING by the server's clock, never by comparing two clocks; a lost or crashed run is
+  submitted again up to `tries`, and a given-up attempt puts nothing back (`tests/test_prefect_queue.py`,
+  `tests/test_prefect_real.py`).
 - **The MCP server is a CLIENT of the served page:** every tool answers in-band and never raises, never starts the
   app, and the process always starts. The user picks the server — `port`, else the SDK's `Resolve`/`Elicit` question,
   never the context's own `elicit()`; an "always" answer is kept per client name in
@@ -286,5 +294,7 @@ Usage: [`docs/jobs.md`](docs/jobs.md), [`docs/mcp.md`](docs/mcp.md).
 - **The page pieces are proven in chromium** (`tests/browsers.py`, playwright in the `dev` extra): behaviour that
   lives in a script under `web/static/` is tested in a page, never by reading the script.
 - **The fast run leaves out `slow`** (`addopts = "--cov-branch -m 'not slow'"`).
+- **Prefect is never installed in portail's environment:** `tests/test_prefect_real.py` runs only where
+  `PORTAIL_TEST_PREFECT` names the `prefect` command of an environment of its own.
 - **An entry-point change needs a reinstall:** `uv pip install -e ./portail --no-deps` after touching
   `[project.scripts]` or an entry-point table.

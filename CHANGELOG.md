@@ -7,6 +7,12 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Prefect as the queue of remote jobs** (`portail.remote.prefect_queue`), over Prefect's REST API with Prefect in
+  an environment of its own: `portail pool create <pool>` makes a process work pool and its deployment,
+  `portail pools` lists them with their workers online, `portail worker start --pool <pool>` checks the machine and
+  starts Prefect's worker on it. `PrefectRunner` is a `Runner` whose jobs are folders in a store; a worker silent for
+  `lease_s`, or a crashed run, is submitted again up to `tries`. `portail worker run` takes `--attempt` and writes
+  `alive` while it runs.
 - **Work on another machine: a store, a cache and `portail worker run`** (the `remote` extra). `portail.remote.store.
   Store` is a folder by `file://` or `sftp://` URL, every file written whole or not at all and a folder's named file
   last; `portail.remote.cache.Cache` keeps a worker's copy of the files a job's manifest names, fetched once from each

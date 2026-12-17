@@ -117,8 +117,10 @@ def test_an_entry_point_that_is_no_app_spec_is_named_and_the_others_still_listed
     assert capsys.readouterr().out == ("demoapp  not running\n" "oddapp   tests.demo_cli:DEMO_PORT is no AppSpec\n")
 
 
-def test_portail_has_one_command_list() -> None:
-    assert set(cli.app._commands) == {"list"}
+def test_portail_s_commands_are_list_pools_and_the_worker_and_pool_groups() -> None:
+    assert set(cli.app._commands) == {"list", "pools"}
+    assert set(cli.app._sub_apps) == {"worker", "pool"}
+    assert set(cli.worker_app._commands) == {"run", "start"} and set(cli.pool_app._commands) == {"create"}
     assert "Every running server of every installed app" in str(cli.app._commands["list"].__doc__)
 
 

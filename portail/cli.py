@@ -800,7 +800,11 @@ CACHE_FOLDER = "~/.cache/portail"
 
 @worker_app.command(name="run", positionals=["job"])
 def worker_run(
-    job: str = "", cache: str = CACHE_FOLDER, cache_max: str = "100G", settings: str = COMPUTE_SETTINGS
+    job: str = "",
+    cache: str = CACHE_FOLDER,
+    cache_max: str = "100G",
+    settings: str = COMPUTE_SETTINGS,
+    attempt: str = "",
 ) -> None:
     """Run ONE job: the job folder's bundle fetched, the files it reads held in this machine's cache, its command run,
     its result put back (``portail.remote.worker``).
@@ -810,6 +814,7 @@ def worker_run(
         cache: The cache's folder.
         cache_max: The most the cache keeps (``500G``, ``64M``).
         settings: This machine's settings: ``origin: {DATA_ROOT: <url>, …}`` and ``known_hosts: <file>``.
+        attempt: The queue's run this is (Prefect's flow run id); a run given up for another puts nothing back.
     """
     from portail.remote import RemoteError
     from portail.remote.cache import Cache, size_of
@@ -826,9 +831,109 @@ def worker_run(
         folder = Store(job, known_hosts=known_hosts)
     except RemoteError as exc:
         raise SystemExit(f"portail worker run: {exc}") from exc
-    code = run(folder, held, origins, origins_from=str(Path(settings).expanduser()))
+    code = run(folder, held, origins, origins_from=str(Path(settings).expanduser()), attempt=attempt or None)
     if code:
         raise SystemExit(code)
+
+
+@worker_app.command(name="start")
+def worker_start(
+    pool: str = "",
+    name: str = "",
+    limit: int = 1,
+    cache: str = CACHE_FOLDER,
+    cache_max: str = "100G",
+    settings: str = COMPUTE_SETTINGS,
+    prefect: str = "prefect",
+) -> None:
+    """Check this machine, then start Prefect's worker on a pool: each job it takes runs as ``portail worker run``.
+
+    Args:
+        pool: The pool (``portail pool create``).
+        name: The worker's name in the pool; this machine's host name when empty.
+        limit: How many jobs it runs at once.
+        cache: The cache's folder.
+        cache_max: The most the cache keeps (``500G``).
+        settings: This machine's settings: ``prefect: {api: …}``, ``origin: {…}``, ``known_hosts: <file>``.
+        prefect: The ``prefect`` command of Prefect's own environment.
+    """
+    from portail.remote import RemoteError
+    from portail.remote.prefect_queue import start_worker
+
+    if not pool:
+        raise SystemExit("portail worker start: name the pool with --pool")
+    try:
+        code = start_worker(
+            Path(settings).expanduser(),
+            pool,
+            name=name,
+            limit=limit,
+            cache=Path(cache),
+            cache_max=cache_max,
+            prefect=prefect,
+        )
+    except RemoteError as exc:
+        raise SystemExit(f"portail worker start: {exc}") from exc
+    if code:
+        raise SystemExit(code)
+
+
+pool_app = LiquifyApp(name="pool", description="The pools remote jobs are queued in.", strict_flags=True)
+app.add_app(pool_app, "pool")
+
+
+def _prefect_api(settings: str) -> Any:
+    from portail.remote import RemoteError
+    from portail.remote.prefect_queue import PrefectApi
+    from portail.remote.worker import compute_config
+
+    said = compute_config(Path(settings))
+    address = str((said.get("prefect") or {}).get("api") or "")
+    if not address:
+        raise RemoteError(f"{settings}: name Prefect's address under `prefect: api:` (http://<host>:4200/api)")
+    return PrefectApi(address)
+
+
+@pool_app.command(name="create", positionals=["pool"])
+def pool_create(pool: str = "", settings: str = COMPUTE_SETTINGS) -> None:
+    """Make a pool: a Prefect process work pool and the deployment its workers run (made again, nothing changes).
+
+    Args:
+        pool: The pool's name.
+        settings: The settings naming Prefect's address (``prefect: {api: …}``).
+    """
+    from portail.remote import RemoteError
+    from portail.remote.prefect_queue import create_pool
+
+    try:
+        create_pool(_prefect_api(settings), pool)
+    except RemoteError as exc:
+        raise SystemExit(f"portail pool create: {exc}") from exc
+    print(f"pool {pool} is ready for workers: portail worker start --pool {pool}")
+
+
+@app.command(name="pools")
+def pools(settings: str = COMPUTE_SETTINGS) -> None:
+    """Every pool, one line each: its status and the workers online in it.
+
+    Args:
+        settings: The settings naming Prefect's address (``prefect: {api: …}``).
+    """
+    from portail.remote import RemoteError
+    from portail.remote.prefect_queue import pools_of
+
+    try:
+        found = pools_of(_prefect_api(settings))
+    except RemoteError as exc:
+        raise SystemExit(f"portail pools: {exc}") from exc
+    if not found:
+        print("no pool — make one with `portail pool create <name>`")
+    for pool in found:
+        workers = pool["workers"]
+        online = f"{len(workers)} worker{'s' * (len(workers) != 1)} online" + (
+            f": {', '.join(workers)}" if workers else ""
+        )
+        print(f"{pool['pool']}  {pool['status']}  {online}")
 
 
 def main() -> None:
@@ -844,6 +949,9 @@ __all__ = [
     "app",
     "list_apps",
     "main",
+    "pool_create",
+    "pools",
     "server_line",
     "worker_run",
+    "worker_start",
 ]

@@ -90,6 +90,11 @@ class Store:
         shown = f"{parts.scheme}://{parts.username + '@' if parts.username else ''}{parts.hostname or ''}"
         return f"Store({shown}{':' + str(parts.port) if parts.port else ''}{self.root})"
 
+    def copy(self) -> "Store":
+        """The same folder through a connection of its own (one per thread)."""
+        known = Path(self._known_hosts) if self._known_hosts else None
+        return Store(self.url, known_hosts=known, system_hosts=self._system_hosts)
+
     @property
     def fs(self) -> Any:
         """The fsspec file system, connected on first use."""

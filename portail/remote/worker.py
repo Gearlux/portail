@@ -21,6 +21,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
@@ -35,7 +36,11 @@ logger = get_logger(__name__)
 
 JOB, BUNDLE, RESULT = "job.json", "bundle", "result"
 PROGRESS, STOP, ENDED, OUTPUT = "progress.json", "stop", "ended.json", "output.log"
-REFUSED, STOPPED = 1, 3
+#: The worker's beat while it runs an attempt: ``{"attempt": <id>, "beat": <n>}``, written every ``look_s``.
+ALIVE = "alive"
+#: Which attempt the job folder is run as: ``{"flow_run": <id>, …}``, written by whoever submitted it.
+RUN = "run.json"
+REFUSED, STOPPED, REPLACED = 1, 3, 4
 LOOK_S = 10.0
 LAST_LINES = 20
 
@@ -48,6 +53,7 @@ def run(
     look_s: float = LOOK_S,
     scratch: Optional[Path] = None,
     origins_from: str = "",
+    attempt: Optional[str] = None,
 ) -> int:
     """The job in folder ``job`` run here; returns the exit it ended with (also kept in ``ended.json``).
 
@@ -58,20 +64,77 @@ def run(
         look_s: How often the progress and a stop mark are looked at while the command runs.
         scratch: Where the bundle and ``out`` are kept; a temporary folder, taken away after, when ``None``.
         origins_from: Where ``origins`` were read, named when a root has none.
+        attempt: The attempt this run is (a queue's run id): it beats in ``alive`` while it runs, and once ``run.json``
+            names another attempt it was given up — it puts nothing back and answers :data:`REPLACED`.
     """
     work = Path(scratch) if scratch is not None else Path(tempfile.mkdtemp(prefix="portail-job-"))
+    beating = _Beat(job, attempt, look_s) if attempt is not None else None
     try:
-        return _run(job, cache, origins, look_s, work, origins_from)
+        return _run(job, cache, origins, look_s, work, origins_from, attempt)
+    except _Replaced as exc:
+        logger.warning(f"{job!r}: {exc}; nothing is put back")
+        return REPLACED
     except RemoteError as exc:
         logger.error(f"{job!r}: {exc}")
         _ended(job, REFUSED, str(exc), stop_asked=False)
         return REFUSED
     finally:
+        if beating is not None:
+            beating.end()
         if scratch is None:
             shutil.rmtree(work, ignore_errors=True)
 
 
-def _run(job: Store, cache: Cache, origins: Mapping[str, Store], look_s: float, work: Path, origins_from: str) -> int:
+class _Replaced(RemoteError):
+    """The job folder is run as another attempt now."""
+
+
+class _Beat:
+    """``alive`` written every ``look_s`` from a thread of its own, through a store of its own."""
+
+    def __init__(self, job: Store, attempt: str, look_s: float) -> None:
+        self._job, self._attempt, self._look_s = job.copy(), attempt, look_s
+        self._ended = threading.Event()
+        self._beat()
+        self._thread = threading.Thread(target=self._go, name="portail-worker-alive", daemon=True)
+        self._thread.start()
+
+    def _beat(self, number: int = 0) -> None:
+        try:
+            self._job.write_text(ALIVE, json.dumps({"attempt": self._attempt, "beat": number}))
+        except (OSError, RemoteError) as exc:
+            logger.warning(f"{self._job!r}: {ALIVE} could not be written ({exc})")
+
+    def _go(self) -> None:
+        number = 0
+        while not self._ended.wait(self._look_s):
+            number += 1
+            self._beat(number)
+
+    def end(self) -> None:
+        self._ended.set()
+        self._thread.join(self._look_s + 30)
+
+
+def _still(job: Store, attempt: Optional[str]) -> None:
+    """Raises :class:`_Replaced` once ``run.json`` names an attempt other than ``attempt``."""
+    if attempt is None or not job.exists(RUN):
+        return
+    named = str(json.loads(job.read_text(RUN)).get("flow_run", ""))
+    if named != attempt:
+        raise _Replaced(f"this was attempt {attempt}, and the job is run as {named} now")
+
+
+def _run(
+    job: Store,
+    cache: Cache,
+    origins: Mapping[str, Store],
+    look_s: float,
+    work: Path,
+    origins_from: str,
+    attempt: Optional[str],
+) -> int:
+    _still(job, attempt)
     try:
         said = json.loads(job.read_text(JOB))
     except ValueError as exc:
@@ -108,6 +171,7 @@ def _run(job: Store, cache: Cache, origins: Mapping[str, Store], look_s: float, 
             process = subprocess.Popen(command, env={**os.environ, **roots}, stdout=output, stderr=subprocess.STDOUT)
             stop_asked = _follow(job, process, out, look_s)
         code = int(process.returncode)
+    _still(job, attempt)
     _copy_progress(job, out, [None])
     if code == 0:
         job.put_folder(out, RESULT, last=said.get("last"))
@@ -177,6 +241,9 @@ def compute_config(path: Path) -> Dict[str, Any]:
 
 
 __all__ = [
+    "ALIVE",
+    "REPLACED",
+    "RUN",
     "ENDED",
     "JOB",
     "LOOK_S",

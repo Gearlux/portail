@@ -848,3 +848,32 @@ files are all cached waits for another's fetch. Usage: [`remote.md`](remote.md).
 file under its own name before it is whole, do not trust a host on first sight, do not run a command before every
 file of its manifest is checked, and do not write the result's last file or `ended.json` before what they vouch for.
 
+## 27. Prefect is the queue, reached by its REST API, and the lease is portail's
+
+**Context.** §25's runner needs a queue workers launched anywhere register with. Prefect 3 is open source, has
+pools of workers that poll for work, and a REST API; its package brings about 55 others (FastAPI, SQLAlchemy, a
+telemetry client) and pins pydantic. Its REST API ships no code to a worker, and a self-hosted server marks a run
+whose worker vanished CRASHED only through an automation someone configures. Checked on Prefect 3.9.8: a pool, a
+flow and a deployment made over REST, a module entrypoint found through `PYTHONPATH`, a run COMPLETED by a process
+worker; CANCELLING on a run no worker took ends it CANCELLED; a run that ended refuses CRASHED.
+
+**Decision.** `portail.remote.prefect_queue`, with Prefect in an environment of its own:
+
+- A pool is a `process` work pool with the deployment `portail-job/<pool>`, entrypoint `portail_flow:run_job`: a file
+  in `portail/remote/flow/` that imports only Prefect, put first on the worker's `PYTHONPATH` by `portail worker
+  start`. Its run is `portail worker run <job> --attempt <flow run id>` and always completes.
+- `PrefectRunner` (§25's `Runner`) keeps a job's state in its folder in the store: `run.json` (the attempt),
+  `alive`, `progress.json`, `ended.json`. Prefect says only whether a run waits, runs or ended.
+- The lease: a worker's `alive` unchanged for `lease_s` by the server's clock is a lost worker — its run set CRASHED,
+  the job submitted again, as a crashed run is, up to `tries`; the given-up worker puts nothing back.
+
+**Consequences.** Nothing of Prefect is in portail's environment or an app's. A worker needs portail, Prefect's
+environment and the store's and origins' addresses. A worker's status is Prefect's heartbeat: a worker gone shows
+ONLINE a while longer. Usage: [`remote.md`](remote.md#prefect-as-the-queue). Pins: `tests/test_prefect_queue.py`
+(against `tests/fake_prefect.py`), `tests/test_prefect_real.py` (slow, a real Prefect named by
+`PORTAIL_TEST_PREFECT`).
+
+**What you may change.** The lease and the tries, what `pools` shows, other pool types. Do not import Prefect in
+portail, do not judge a lease by comparing the worker's clock with the server's, and do not let a given-up attempt
+put a result back.
+
