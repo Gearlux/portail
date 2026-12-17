@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **A job whose work runs on another machine.** `Jobs.start_remote(key, title, runner, work, kind=, into=)` hands the
+  work to a `portail.jobs.remote.Runner` (`submit`, `poll`, `stop`, `fetch`), follows it and fetches its result; the
+  job's new `phase` says `queued`, `fetching` or `running`, its `status` stays `running` until it ended. A running one
+  is a line of `Handles` (`remote_jobs.jsonl`), and `Jobs.reattach` follows it on after a restart.
+- **A job's state carries `phase`,** `""` for a job that runs here.
 - **A matrix shows its ends.** A table payload's `matrix.ends` (`{better, best, worst}`) tints each cell,
   marks the highest and lowest off the diagonal (▲ ▼, their row and column lit, named under the table) and each
   row's best (underlined) and worst (dotted).

@@ -2,7 +2,7 @@
 
 Decision records, each Context → Decision → Consequences → Example → What you may change: serving, the lifecycle
 commands and the page's shell (§1-12, §21), the MCP server base (§13-16), the filter language (§17), the viewer's
-protocols (§18), jobs (§19), the panes' layout (§20) and the pieces of a records list (§22-24).
+protocols (§18), jobs (§19, remote ones §25), the panes' layout (§20) and the pieces of a records list (§22-24).
 
 ## 1. One seam: `AppSpec`, `Served`, `Hooks`
 
@@ -793,3 +793,30 @@ recordstream's forms is a change to `payloads.js` in the same step. Usage: [`pay
 
 **What you may change.** How a form is drawn, and a new form with its word. Do not decide a form from the shape of
 an array.
+
+## 25. A remote job is a job: its status the same, its phase its own, its handle in a file
+
+**Context.** A job's work outgrew the server's machine: an embedding run wants a GPU elsewhere. Run there, the work
+waits in a queue before it starts, moves its data first and its result last, and goes on when the server that
+started it is stopped. Pages tell a running job by `status == "running"` in many places, so a new status word for a
+queued run would read as an ended job.
+
+**Decision.** `portail.jobs.remote` holds the seam, and the job stays one of `Jobs`.
+
+- `Runner` (`submit`, `poll`, `stop`, `fetch`) is all a job asks of what runs it; portail ships none.
+- `Jobs.start_remote` is `Jobs.start` with a work that follows the run (`remote.follow`), so what a registry adds to
+  every job — its output, a gate — it adds to this one. A local job is `Jobs.start` as it was: no local runner.
+- `status` and `running` keep their meaning; `phase` (`queued`, `fetching`, `running`) says where a remote run stands,
+  `""` for a local job and once a job ended.
+- A stop is passed on to the runner; the job is `stopped` once the runner says so — the run is the job's work.
+- A runner out of reach keeps the job running, saying since when; only the runner's word ends it.
+- A running remote job is a line of `Handles` (`remote_jobs.jsonl`), dropped once it ended; `Jobs.reattach` follows
+  on from each line after a restart and never submits again.
+
+**Consequences.** An app hands in a runner, a staging folder and its `finished`; nothing of a page changes but what it
+may show of `phase`. A daemon thread killed with its server leaves its line, which is how a restart finds the run.
+Usage: [`jobs.md`](jobs.md). Pins: `tests/test_remote_jobs.py`.
+
+**What you may change.** `LOOK_S`, `FETCH_TRIES`, and what a line keeps. Do not give a remote job a `status` a local
+one cannot have, do not end it on a runner out of reach, and do not submit a run again on a restart.
+

@@ -67,13 +67,14 @@ newest first. `job.state()` is one of them:
 ```json
 {"id": "j3", "key": "export", "title": "exporting the records", "unit": "records",
  "done": 40, "total": 120, "message": "", "counts": {}, "detail": {},
- "status": "running", "running": true, "stop": false, "stopped": false,
+ "status": "running", "running": true, "phase": "", "stop": false, "stopped": false,
  "error": "", "result": null,
  "started": "2026-11-24T16:02:11", "ended": null, "elapsed_s": 3.2}
 ```
 
 `status` is one word: `running`, then `done`, `stopped` or `failed`. A work that raises ends its job `failed`:
-`error` is `ValueError: the text`, and `message` is `<title> failed: the text`.
+`error` is `ValueError: the text`, and `message` is `<title> failed: the text`. `phase` is `""` but for a remote
+job while it runs (below).
 
 The page asks two routes, the same in every app: `portail.web.mount_jobs(app, lambda: jobs)` adds `GET api/jobs`
 (`{"jobs": [state…]}`) and `DELETE api/jobs/<id>` (the stop: `{"job": state}`, a 404 `{"error"}` for an id nobody
@@ -119,3 +120,53 @@ half a second: `(True, answer)` when it answered, else `(False, state)` — the 
 which the route answers with a 202 while the page asks again. One work runs per key; the first ask once it ended
 takes its answer (or its refusal, raised again), and the job leaves the list. A following job's key starts with
 `slow.KEY`, so an app keeps it in no history.
+
+## A remote job
+
+A job's work may run on another machine. `portail.jobs.remote.Runner` is all a job asks of what runs it there — a
+queue with workers, a cluster, a cloud launcher; portail ships none:
+
+```python
+class Runner(Protocol):
+    name: str                                              # what the handles file names it by
+    def submit(self, work: Mapping[str, Any]) -> str: ...  # the run's handle
+    def poll(self, handle: str) -> Progress: ...           # raises where it cannot be reached
+    def stop(self, handle: str) -> None: ...
+    def fetch(self, handle: str, into: Path) -> None: ...  # the finished run's result, into a folder
+```
+
+`Progress(phase, done, total, message, error)`: `phase` is `queued`, `fetching` or `running` while the run goes on,
+`done`, `failed` or `stopped` once it ended.
+
+```python
+handles = Handles(lambda: workspace.folder)            # remote_jobs.jsonl in the workspace's folder
+job = jobs.start_remote("embed:cifar", "embed cifar", runner, {"dataset": "cifar"},
+                        kind="embed", into=staging, finished=keep_it, handles=handles)
+```
+
+The job is started through `jobs.start`, so a `LoggedJobs` keeps its output as any job's. Its thread submits the
+work, keeps a line in `handles`, polls every `LOOK_S` (2 s) and steps the job with what the runner says. While it
+runs, `status` is `running` and `phase` says where the run stands:
+
+```json
+{"id": "j3", "key": "embed:cifar", "title": "embed cifar", "status": "running", "running": true,
+ "phase": "queued", "message": "queued — no worker online in gpu-l4", "done": 0, "total": null, "…": "…"}
+```
+
+- **A stop** (`jobs.stop(id)`) is passed on to the runner once; the job ends `stopped` only when the runner says the
+  run stopped. Nothing is fetched.
+- **A failed run** ends the job `failed`, its `error` the runner's words.
+- **A runner that cannot be reached** never ends the job: it keeps running, its message
+  `<runner> unreachable since 15:04 — <why>`, and goes on once the runner answers again.
+- **Done:** the result is fetched into `into` (`FETCH_TRIES`, 3, before the job fails), then `finished` runs.
+- **The line** is dropped once the job ended, however it ended.
+
+A server started again follows on every run a line is left of, and submits nothing:
+
+```python
+jobs.reattach({"prefect": runner}, handles, {"embed": keep_it})
+```
+
+A line naming a runner or a kind the server does not have is a job that fails at once, saying so; the line stays
+for a server that has them.
+

@@ -26,7 +26,7 @@ Depends on liquifai, loggair, confluid, flask and pyyaml; the MCP SDK only behin
 | `web` | `shell` (`/api/meta`, ⏻, ↻, the workspaces opened before, `mount_shell`), `jobs` (`mount_jobs`: the jobs' two routes), `pages` (every open page told when its server goes and what its app publishes) |
 | `web/static/` | vanilla JS, no build step: `shell.js`, `server-events.js`, `layout.js`, `columns.js`, `payloads.js`, `slices.js`, `sort.js`, `tags.js`, `theme.js` (the page's theme) |
 | `layout` | `checked_layout`, the layout's shape rule on the server |
-| `jobs` | `Job`, `Jobs`: background work with its progress and a stop; `jobs.output` (`LoggedJobs`, `say`, `read`, `lines_in`, `teed`: what a job says, kept in a file), `jobs.history` (`History`: the ended jobs kept past a restart), `jobs.slow` (`Slow`: a slow request answered at once, followed by a job) |
+| `jobs` | `Job`, `Jobs`: background work with its progress and a stop; `jobs.output` (`LoggedJobs`, `say`, `read`, `lines_in`, `teed`: what a job says, kept in a file), `jobs.history` (`History`: the ended jobs kept past a restart), `jobs.slow` (`Slow`: a slow request answered at once, followed by a job), `jobs.remote` (`Runner`, `Progress`, `Handles`: a job whose work runs on another machine) |
 | `mcp` | `make_server`, `ServerChoice`, `Target`: the MCP server base (the server class is `liquifai.mcp.LLMSafeMCPServer`) |
 | `query` | the filter language, `checked_slices`, `random_seed`, `shuffled`, `ordered` |
 | `protocols` | `Extent`, `Canvas`, `Recording`, `Recordings`, `Opener` |
@@ -51,7 +51,7 @@ Each is a record of `docs/architecture.md`, by number.
   the `mcp` extra.
 - A records list: §17 one filter language · §22 slices, the sort and tags · §23 a table's columns · §24 a payload
   drawn by its word · §18 the viewer's protocols.
-- The page: §19 jobs · §20 the panes' layout.
+- The page: §19 jobs · §25 remote jobs · §20 the panes' layout.
 
 ## Rules
 
@@ -247,6 +247,10 @@ Usage: [`docs/jobs.md`](docs/jobs.md), [`docs/mcp.md`](docs/mcp.md).
   names; `History` keeps an ended job's line and drops its output with it; `Slow` runs one work per key and answers
   within `WAIT_S` or names the job that follows it (`tests/test_job_output.py`, `tests/test_job_history.py`,
   `tests/test_slow.py`).
+- **A remote job is a job of `Jobs`** (`Jobs.start_remote`, `portail.jobs.remote`): started through `start`, its
+  `status` and `running` as a local job's, where its run stands in `phase`; stopped when the RUNNER says the run
+  stopped, never ended by a runner out of reach; kept as a line of `Handles` while it runs, and followed on from it by
+  `Jobs.reattach` after a restart, never submitted again (§25; `tests/test_remote_jobs.py`).
 - **The MCP server is a CLIENT of the served page:** every tool answers in-band and never raises, never starts the
   app, and the process always starts. The user picks the server — `port`, else the SDK's `Resolve`/`Elicit` question,
   never the context's own `elicit()`; an "always" answer is kept per client name in

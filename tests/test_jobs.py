@@ -48,6 +48,7 @@ class TestAJob:
             "detail": {"label": "cat"},
             "status": "running",
             "running": True,
+            "phase": "",
             "stop": False,
             "stopped": False,
             "error": "",

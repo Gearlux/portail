@@ -18,15 +18,23 @@ which throws it out of its loops (:class:`JobStopped`). Nothing it did is undone
 
 Jobs live in the server's memory: a restart empties the list, and what the jobs did stays. Never workspace
 content, never saved here — an app that keeps its jobs' endings is told each one (``Jobs(ended=...)``).
+
+A job's work may run on another machine (:meth:`Jobs.start_remote`, :mod:`portail.jobs.remote`): the job is the same,
+its ``phase`` saying where the remote run stands, and a running one is kept in a file, so a server started again
+follows it on (:meth:`Jobs.reattach`).
 """
 
 import threading
 import time
 from collections import OrderedDict
 from datetime import datetime
-from typing import Any, Callable, Dict, List, Mapping, Optional
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional
 
 from loggair import get_logger
+
+if TYPE_CHECKING:
+    from portail.jobs.remote import Handles, Runner
 
 logger = get_logger(__name__)
 
@@ -51,6 +59,7 @@ class Job:
             count.
         total: How many units there are, when known at the start.
         detail: What the surface that started it needs to show it (a label, a record).
+        started: When it started (a timestamp), for a job taken up again after a restart; now by default.
     """
 
     def __init__(
@@ -62,6 +71,7 @@ class Job:
         unit: str = "records",
         total: Optional[int] = None,
         detail: Optional[Mapping[str, Any]] = None,
+        started: Optional[float] = None,
     ) -> None:
         self.id = job_id
         self.key = key
@@ -77,7 +87,10 @@ class Job:
         self.stopped = False
         self.error = ""
         self.result: Any = None
-        self.started = time.time()
+        #: Where a REMOTE run stands while it goes on (``queued``, ``fetching``, ``running``); ``""`` for a local job
+        #: and once a job ended (:mod:`portail.jobs.remote`).
+        self.phase = ""
+        self.started = time.time() if started is None else float(started)
         self.ended: Optional[float] = None
         self._thread: Optional[threading.Thread] = None
         # `step` runs in the work's thread, `state` in a request's: the counts are merged under a lock so a state
@@ -166,6 +179,7 @@ class Job:
             "detail": dict(self.detail),
             "status": self.status,
             "running": self.running,
+            "phase": self.phase,
             "stop": self.stop,
             "stopped": self.stopped,
             "error": self.error,
@@ -212,15 +226,17 @@ class Jobs:
         total: Optional[int] = None,
         detail: Optional[Mapping[str, Any]] = None,
         finished: Optional[Finished] = None,
+        started: Optional[float] = None,
     ) -> Job:
         """Run ``work`` in a thread of its own as a new job — or answer the job already running under ``key``,
-        starting nothing (the page then follows that one)."""
+        starting nothing (the page then follows that one). ``started`` is when it started, for a job taken up again
+        after a restart (:meth:`reattach`)."""
         with self._lock:
             held = self._running(key)
             if held is not None:
                 return held
             self._minted += 1
-            job = Job(f"j{self._minted}", key, title, unit=unit, total=total, detail=detail)
+            job = Job(f"j{self._minted}", key, title, unit=unit, total=total, detail=detail, started=started)
             self._jobs[job.id] = job
             self._prune()
 
@@ -254,6 +270,93 @@ class Jobs:
         job._thread = threading.Thread(target=run, name=f"job-{job.id}", daemon=True)
         job._thread.start()
         return job
+
+    def start_remote(
+        self,
+        key: str,
+        title: str,
+        runner: "Runner",
+        work: Mapping[str, Any],
+        *,
+        kind: str,
+        into: Path,
+        finished: Optional[Finished] = None,
+        handles: Optional["Handles"] = None,
+        unit: str = "records",
+        total: Optional[int] = None,
+        detail: Optional[Mapping[str, Any]] = None,
+        look_s: Optional[float] = None,
+    ) -> Job:
+        """Run ``work`` on ``runner`` as a new job — or answer the job already running under ``key``, submitting
+        nothing.
+
+        Started through :meth:`start`, so a registry that adds to every job (its output, a gate) adds to this one.
+        The job's thread submits the work, keeps its line in ``handles`` while it runs (``kind`` names what
+        finishes it, for :meth:`reattach`), follows it (:func:`portail.jobs.remote.follow`) and fetches its result
+        into ``into``; ``finished`` then takes the result from there, as after a local job.
+        """
+        from portail.jobs import remote
+
+        every = remote.LOOK_S if look_s is None else float(look_s)
+
+        def submitted(job: Job) -> Any:
+            handle = runner.submit(work)
+            if handles is not None:
+                handles.keep(remote.line_of(job, runner, handle, kind, Path(into)))
+            try:
+                return remote.follow(job, runner, handle, Path(into), every)
+            finally:
+                if handles is not None:
+                    handles.drop(job.key, handle)
+
+        return self.start(key, title, submitted, unit=unit, total=total, detail=detail, finished=finished)
+
+    def reattach(
+        self,
+        runners: Mapping[str, "Runner"],
+        handles: "Handles",
+        finish: Mapping[str, Finished],
+        *,
+        look_s: Optional[float] = None,
+    ) -> List[Job]:
+        """Follow on every remote run ``handles`` holds a line of — what a server started again calls once — and
+        answer their jobs. Nothing is submitted again.
+
+        ``runners`` are this server's by name, ``finish`` what finishes a job of each kind. A line naming a runner or
+        a kind this server does not have is a job that fails at once, saying so, its line kept for a server that has
+        them.
+        """
+        from portail.jobs import remote
+
+        every = remote.LOOK_S if look_s is None else float(look_s)
+        taken: List[Job] = []
+        for line in handles.read():
+            key, handle = str(line.get("key", "")), str(line.get("handle", ""))
+            name, kind = str(line.get("runner", "")), str(line.get("kind", ""))
+            title = str(line.get("title") or key)
+            runner, finished = runners.get(name), finish.get(kind)
+            work: Work
+            if runner is None:
+                work = remote.refused(
+                    f"runner {name!r} is not configured here — the run goes on there; configure it to follow the run"
+                )
+            elif finished is None:
+                work = remote.refused(f"nothing here finishes a {kind!r} job — the run goes on there")
+            else:
+                work = _followed(runner, handles, key, handle, Path(str(line.get("into", ""))), every)
+            taken.append(
+                self.start(
+                    key,
+                    title,
+                    work,
+                    unit=str(line.get("unit", "records")),
+                    total=line.get("total"),
+                    detail=line.get("detail") or {},
+                    finished=finished if runner is not None else None,
+                    started=_timestamp(line.get("started")),
+                )
+            )
+        return taken
 
     def get(self, job_id: str) -> Job:
         """The job ``job_id`` — a ``KeyError`` naming the jobs there are for one nobody has (never started, or
@@ -302,6 +405,27 @@ class Jobs:
         ended = [job_id for job_id, job in self._jobs.items() if not job.running]
         for job_id in ended[: max(0, len(ended) - self.kept)]:
             del self._jobs[job_id]
+
+
+def _followed(runner: "Runner", handles: "Handles", key: str, handle: str, into: Path, look_s: float) -> Work:
+    """The work of a job taken up again: follow the run, its line dropped once it ended."""
+    from portail.jobs import remote
+
+    def work(job: Job) -> Any:
+        try:
+            return remote.follow(job, runner, handle, into, look_s)
+        finally:
+            handles.drop(key, handle)
+
+    return work
+
+
+def _timestamp(text: Any) -> Optional[float]:
+    """A kept ``started`` as a timestamp; ``None`` (now) for one that does not read."""
+    try:
+        return datetime.fromisoformat(str(text)).timestamp()
+    except ValueError:
+        return None
 
 
 __all__ = ["KEPT", "Ended", "Finished", "Job", "JobStopped", "Jobs", "Work"]
