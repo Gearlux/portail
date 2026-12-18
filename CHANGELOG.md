@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **`portail server install` and `portail worker install`**: Prefect's server and a worker as services of the user —
+  a launchd agent on macOS, a systemd user unit on Linux — started at login and again when they end; `--print-only`
+  shows the file. `runner_from(settings, pool)` and `compute_status(settings)` read `compute.yaml` (its new `store:`)
+  for an app. A `file://` origin is read in place by `portail worker run` (`Cache(in_place=True)`), nothing copied.
 - **Every failure of a remote job recovered and tested** (`docs/remote.md`, "When something fails"): work with a
   `key` runs once however often it is submitted (`keys/<key>.json` in the store); the cache asks an origin out of
   reach again, saying since when, for up to `origin_wait_s`; `portail worker run` ends every error, and Prefect's

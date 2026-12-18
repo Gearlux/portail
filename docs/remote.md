@@ -53,6 +53,9 @@ with cache.holding(manifest, origins) as roots:                # {"DATA_ROOT": "
   A manifest larger than the whole cache is refused before anything is fetched.
 - One job at a time fetches (a lock file other processes respect too), so two jobs needing the same files fetch
   them once. A fetch cut short leaves no file under its name.
+- With `in_place=True` an origin that is a folder of this machine (`file://`) is read where it is: each file checked
+  against the manifest, nothing copied, nothing counted against `max_bytes`. `portail worker run` reads such an
+  origin in place unless its settings say `in_place: false` (a `file://` origin on a slow network mount, say).
 
 ## A job, and `portail worker run`
 
@@ -104,12 +107,23 @@ PREFECT_SERVER_ANALYTICS_ENABLED=false prefect server start --host 0.0.0.0 --por
 ```
 
 `PREFECT_SERVER_API_AUTH_STRING=user:password` makes it ask a login; portail sends `PREFECT_API_AUTH_STRING`.
-Every machine names it in its settings:
+Every machine names it in its settings, and a machine that sends jobs names the store too:
 
 ```yaml
 prefect:
   api: http://files.local:4200/api
+store: sftp://me@files.local/srv/portail     # where jobs are put and results come back
 ```
+
+To keep it running, install it as a service of your user — a launchd agent on macOS, a systemd user unit on Linux —
+started at login and again whenever it ends, its database under `~/.portail/prefect`:
+
+```bash
+portail server install --prefect ~/.local/bin/prefect      # --host 0.0.0.0 --port 4200; --print-only shows the file
+```
+
+It says where its output goes and how to take it away again. On Linux a user unit stops at logout unless
+`loginctl enable-linger` keeps it.
 
 ### A pool
 
@@ -133,6 +147,9 @@ the deployment's entrypoint, `portail_flow:run_job`, is a file of portail's that
 environment needs nothing of portail. Each run of the flow is `portail worker run <job> --attempt <flow run id>` with
 the cache and settings given here.
 
+`portail worker install --pool gpu …`, with the same options, installs that command as a service the same way as the
+server: a worker refused at start (Prefect not up yet) is started again 30 s later.
+
 ### The runner
 
 ```python
@@ -143,6 +160,10 @@ job = jobs.start_remote("embed:cifar", "embed cifar", runner,
                         {"bundle": "bundle", "argv": [...], "manifest": {...}, "last": "done.json"},
                         kind="embed", into=staging, finished=keep_it, handles=handles)
 ```
+
+An app builds its runner from the settings — `runner_from(settings, pool)`, Prefect's address and the store read
+there — and shows what a page shows of them with `compute_status(settings)`: `{settings, configured, pools, error}`,
+never raising.
 
 `PrefectRunner` is a [`Runner`](jobs.md#a-remote-job): `submit` writes `runs/<id>/` (the bundle and `job.json`) in
 the store and starts a run of the pool's deployment on it, its handle `runs/<id>`; `run.json` says which flow run is

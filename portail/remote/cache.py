@@ -50,6 +50,28 @@ HERE = (errno.ENOSPC, errno.EDQUOT, errno.EROFS)
 Told = Callable[[int, int, str], None]
 
 
+def _as_sent(entry: Mapping[str, Any], origin: Store, path: str) -> None:
+    """A file read where it is, checked against the manifest: there, its size and its time as the job was sent with.
+
+    Raises:
+        RemoteError: the file missing, or differing, named.
+    """
+    try:
+        there = origin.info(path)
+    except FileNotFoundError as exc:
+        raise RemoteError(f"{entry['file']} is not at its origin") from exc
+    if int(there["size"]) != int(entry["size"]):
+        raise RemoteError(
+            f"{entry['file']} is {int(there['size'])} bytes at its origin, {int(entry['size'])} bytes where the job "
+            "was sent from"
+        )
+    if int(there["mtime"]) != int(entry["mtime"]):
+        raise RemoteError(
+            f"{entry['file']} was changed at {int(there['mtime'])} at its origin, at {int(entry['mtime'])} where the "
+            "job was sent from"
+        )
+
+
 def size_of(said: str) -> int:
     """Bytes from ``500G``, ``64M``, ``2T`` or a plain number (units of 1024)."""
     found = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*([KMGT]?)i?B?\s*", str(said), re.IGNORECASE)
@@ -70,10 +92,17 @@ class Cache:
     """The files kept under ``folder``, at most ``max_bytes`` of them."""
 
     def __init__(
-        self, folder: Path, *, max_bytes: int, origin_wait_s: float = ORIGIN_WAIT_S, backoff_s: float = BACKOFF_S
+        self,
+        folder: Path,
+        *,
+        max_bytes: int,
+        origin_wait_s: float = ORIGIN_WAIT_S,
+        backoff_s: float = BACKOFF_S,
+        in_place: bool = False,
     ) -> None:
         self.folder = Path(folder).expanduser()
         self.max_bytes = int(max_bytes)
+        self.in_place = bool(in_place)
         self.origin_wait_s = float(origin_wait_s)
         self.backoff_s = float(backoff_s)
 
@@ -99,6 +128,11 @@ class Cache:
         for root in roots:
             if root not in origins:
                 raise RemoteError(f"no origin for ${root} — the worker cannot fetch its files")
+        here = {root for root in roots if self.in_place and origins[root].kind == "file"}
+        for entry, root, path in wanted:
+            if root in here:
+                _as_sent(entry, origins[root], path)
+        wanted = [(entry, root, path) for entry, root, path in wanted if root not in here]
         total = sum(int(entry["size"]) for entry, _, _ in wanted)
         if total > self.max_bytes:
             raise RemoteError(f"the job reads {total} bytes, more than the cache's whole {self.max_bytes} bytes")
@@ -119,7 +153,7 @@ class Cache:
                 for key in keys:
                     index["files"][key]["used"] = self._tick(index)
                 self._keep(index)
-            yield {root: str(self.root(root)) for root in roots}
+            yield {root: origins[root].root if root in here else str(self.root(root)) for root in roots}
         finally:
             pin.unlink(missing_ok=True)
 

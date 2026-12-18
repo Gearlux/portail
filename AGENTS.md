@@ -10,7 +10,8 @@ The framework a workspace web app is built on, package `portail`: an app serves 
 Flask page and is managed from the command line, and portail holds everything that does not depend on what the
 workspace holds. Entry points: `portail.cli.add_lifecycle_commands` (an app's `open`, `workspace`, `stop`, `restart`,
 `list`), the `portail` command (`portail list`: every installed app's running servers; `portail worker run`: one
-job run on this machine; `portail worker start`, `portail pool create`, `portail pools`: Prefect as the queue),
+job run on this machine; `portail worker start`, `portail pool create`, `portail pools`: Prefect as the queue; `portail server install`,
+`portail worker install`: each as a service of the user),
 `web.mount_shell` and `types.Types`.
 Depends on liquifai, loggair, confluid, flask and pyyaml; the MCP SDK only behind the `mcp` extra; fsspec and
 paramiko only behind the `remote` extra.
@@ -29,7 +30,7 @@ paramiko only behind the `remote` extra.
 | `web/static/` | vanilla JS, no build step: `shell.js`, `server-events.js`, `layout.js`, `columns.js`, `payloads.js`, `slices.js`, `sort.js`, `tags.js`, `theme.js` (the page's theme) |
 | `layout` | `checked_layout`, the layout's shape rule on the server |
 | `jobs` | `Job`, `Jobs`: background work with its progress and a stop; `jobs.output` (`LoggedJobs`, `say`, `read`, `lines_in`, `teed`: what a job says, kept in a file), `jobs.history` (`History`: the ended jobs kept past a restart), `jobs.slow` (`Slow`: a slow request answered at once, followed by a job), `jobs.remote` (`Runner`, `Progress`, `Handles`: a job whose work runs on another machine) |
-| `remote` | `RemoteError`; `remote.store` (`Store`: a folder by `file://` or `sftp://` URL), `remote.cache` (`Cache`: a worker's copy of what its jobs read, by manifest), `remote.worker` (`run`: one job end to end, `portail worker run`), `remote.prefect_queue` (`PrefectRunner`, `create_pool`, `pools_of`, `start_worker`: Prefect as the queue, over its REST API), `remote/flow/portail_flow.py` (the flow a worker runs, Prefect's imports only) |
+| `remote` | `RemoteError`; `remote.store` (`Store`: a folder by `file://` or `sftp://` URL), `remote.cache` (`Cache`: a worker's copy of what its jobs read, by manifest), `remote.worker` (`run`: one job end to end, `portail worker run`), `remote.prefect_queue` (`PrefectRunner`, `create_pool`, `pools_of`, `start_worker`, `runner_from`, `compute_status`: Prefect as the queue, over its REST API), `remote.install` (`portail server install`, `portail worker install`: launchd or systemd units of the user), `remote/flow/portail_flow.py` (the flow a worker runs, Prefect's imports only) |
 | `mcp` | `make_server`, `ServerChoice`, `Target`: the MCP server base (the server class is `liquifai.mcp.LLMSafeMCPServer`) |
 | `query` | the filter language, `checked_slices`, `random_seed`, `shuffled`, `ordered` |
 | `protocols` | `Extent`, `Canvas`, `Recording`, `Recordings`, `Opener` |
@@ -56,7 +57,7 @@ Each is a record of `docs/architecture.md`, by number.
 - A records list: §17 one filter language · §22 slices, the sort and tags · §23 a table's columns · §24 a payload
   drawn by its word · §18 the viewer's protocols.
 - The page: §19 jobs · §25 remote jobs · §26 the store, the cache and the worker · §27 Prefect as the queue · §28
-  every failure tested · §20 the panes' layout.
+  every failure tested · §29 services and an origin read in place · §20 the panes' layout.
 
 ## Rules
 
@@ -272,6 +273,11 @@ Usage: [`docs/jobs.md`](docs/jobs.md), [`docs/mcp.md`](docs/mcp.md).
   test. `portail worker run` never ends without `ended.json`, whatever the error; work with a `key` runs once
   (`keys/<key>.json`); an origin out of reach is asked again for `origin_wait_s`, this machine's full disk never
   (`tests/test_remote_failures.py`, slow, on a real Prefect).
+- **The server and a worker are installed only as services of the user running the command** (§29;
+  `portail.remote.install`): launchd on macOS, systemd `--user` on Linux, every command by its full path; Windows is
+  refused in words. An app reads `compute.yaml` only through `runner_from` and `compute_status`, and a `file://`
+  origin is read in place unless the settings say `in_place: false` (`tests/test_remote_install.py`,
+  `tests/test_remote_cache.py::TestAnOriginOnThisMachine`).
 - **The MCP server is a CLIENT of the served page:** every tool answers in-band and never raises, never starts the
   app, and the process always starts. The user picks the server — `port`, else the SDK's `Resolve`/`Elicit` question,
   never the context's own `elicit()`; an "always" answer is kept per client name in

@@ -902,3 +902,22 @@ processes and two SFTP servers started by the test. Four recoveries were built f
 **What you may change.** The waits and the tries. Do not drop a row's test, do not let any error leave a job without
 `ended.json`, and do not take this machine's disk for an origin out of reach.
 
+## 29. The queue's server and its workers are services of the user, and an origin on the worker is read in place
+
+**Context.** A worker or a server started in a terminal ends with it. The machine that holds the data can be a
+worker too, and copying its own disk into a cache on that same disk only doubles it.
+
+**Decision.** `portail.remote.install`: `portail server install` and `portail worker install` write a launchd agent
+(macOS) or a systemd user unit (Linux) — every command by its full path, Prefect's folder first on `PATH`, started at
+login and again 30 s after it ends — and load it afresh; `--print-only` shows it. Windows is refused in words.
+`Cache(in_place=True)` checks a `file://` origin's files against the manifest and hands its folder to the job;
+`portail worker run` does so unless the settings say `in_place: false`. An app reads the settings only through
+`runner_from` and `compute_status`.
+
+**Consequences.** A worker on the data's machine runs on the data where it lies; nothing guards it against a file
+changed while the job runs, as nothing does on the server either. A user unit on Linux needs linger to outlive a
+logout.
+
+**What you may change.** The throttle, the labels, a Windows service. Do not install anything but for the user
+running the command, and do not let an app read `compute.yaml` on its own.
+

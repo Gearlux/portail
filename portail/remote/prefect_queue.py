@@ -395,6 +395,50 @@ def _ending(ended: Mapping[str, Any]) -> Progress:
 # --- a worker -------------------------------------------------------------------------------------------------
 
 
+def portail_command() -> str:
+    """The ``portail`` command of this environment: beside its Python, else on the ``PATH``."""
+    beside = Path(sys.executable).with_name("portail")
+    return str(beside) if beside.is_file() else shutil.which("portail") or "portail"
+
+
+def runner_from(settings: Path, pool: str, **options: Any) -> "PrefectRunner":
+    """The runner of ``pool`` this machine's settings (``compute.yaml``) name: Prefect's address under ``prefect:
+    api:``, the store under ``store:``, its SSH host keys under ``known_hosts:``.
+
+    Raises:
+        RemoteError: no settings, or one of the two addresses missing, named.
+    """
+    said = job_files.compute_config(Path(settings))
+    if not said:
+        raise RemoteError(f"there are no settings at {settings} — name Prefect's address and the store there")
+    address = str((said.get("prefect") or {}).get("api") or "")
+    if not address:
+        raise RemoteError(f"{settings}: name Prefect's address under `prefect: api:` (http://<host>:4200/api)")
+    store = str(said.get("store") or "")
+    if not store:
+        raise RemoteError(f"{settings}: name the store jobs are put in under `store:` (sftp://<host>/<folder>)")
+    known_hosts = Path(said["known_hosts"]).expanduser() if said.get("known_hosts") else None
+    return PrefectRunner(address, Store(store, known_hosts=known_hosts), pool, **options)
+
+
+def compute_status(settings: Path) -> Dict[str, Any]:
+    """What a page shows of this machine's compute, never raising: ``{settings, configured, pools, error}`` —
+    ``pools`` as :func:`pools_of` gives them, ``error`` the words of what could not be read."""
+    said: Dict[str, Any] = {"settings": str(settings), "configured": False, "pools": [], "error": ""}
+    try:
+        found = job_files.compute_config(Path(settings))
+        if not found:
+            return said
+        said["configured"] = True
+        address = str((found.get("prefect") or {}).get("api") or "")
+        if not address:
+            raise RemoteError(f"{settings}: name Prefect's address under `prefect: api:`")
+        said["pools"] = pools_of(PrefectApi(address))
+    except (RemoteError, OSError, ValueError) as exc:
+        said["error"] = str(exc)
+    return said
+
+
 def start_worker(
     settings: Path,
     pool: str,
@@ -442,8 +486,7 @@ def start_worker(
         raise RemoteError(
             f"no `{prefect}` command here — install Prefect in its own environment: uv tool install prefect"
         )
-    beside = Path(sys.executable).with_name("portail")
-    portail = str(beside) if beside.is_file() else shutil.which("portail") or "portail"
+    portail = portail_command()
     options = ["--cache", str(folder), "--cache-max", cache_max, "--settings", str(settings)]
     worker_run = {"command": [portail, "worker", "run"], "options": options}
     env = {
@@ -468,7 +511,10 @@ __all__ = [
     "TRIES",
     "PrefectApi",
     "PrefectRunner",
+    "compute_status",
     "create_pool",
     "pools_of",
+    "portail_command",
+    "runner_from",
     "start_worker",
 ]

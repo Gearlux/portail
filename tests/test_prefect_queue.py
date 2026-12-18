@@ -481,3 +481,41 @@ class TestAStopIgnored:
         assert runner.poll(handle) == Progress(
             "stopped", message="stopped — cancelled in Prefect, the stop not taken up in time"
         )
+
+
+class TestFromTheSettings:
+    """``runner_from`` and ``compute_status``: an app reads ``compute.yaml`` through these, never on its own."""
+
+    @staticmethod
+    def _settings(tmp_path: Path, text: str) -> Path:
+        file = tmp_path / "compute.yaml"
+        file.write_text(text)
+        return file
+
+    def test_a_runner_on_the_named_store_and_pool(self, tmp_path: Path, prefect: FakePrefect) -> None:
+        store = tmp_path / "store"
+        file = self._settings(tmp_path, f"prefect: {{api: {prefect.api}}}\nstore: {store.as_uri()}\n")
+        runner = prefect_queue.runner_from(file, "gpu")
+        assert (runner.pool, runner.store.root, runner.api.api) == ("gpu", str(store), prefect.api)
+
+    def test_settings_without_a_store_are_refused_naming_the_key(self, tmp_path: Path, prefect: FakePrefect) -> None:
+        file = self._settings(tmp_path, f"prefect: {{api: {prefect.api}}}\n")
+        with pytest.raises(RemoteError, match="store:"):
+            prefect_queue.runner_from(file, "gpu")
+
+    def test_the_status_lists_the_pools(self, tmp_path: Path, prefect: FakePrefect) -> None:
+        create_pool(PrefectApi(prefect.api), "gpu")
+        file = self._settings(tmp_path, f"prefect: {{api: {prefect.api}}}\nstore: {tmp_path.as_uri()}\n")
+        said = prefect_queue.compute_status(file)
+        assert said["configured"] is True and said["error"] == ""
+        assert [pool["pool"] for pool in said["pools"]] == ["gpu"]
+
+    def test_no_settings_is_said_never_raised(self, tmp_path: Path) -> None:
+        said = prefect_queue.compute_status(tmp_path / "none.yaml")
+        assert said == {"settings": str(tmp_path / "none.yaml"), "configured": False, "pools": [], "error": ""}
+
+    def test_prefect_out_of_reach_is_said_never_raised(self, tmp_path: Path, prefect: FakePrefect) -> None:
+        prefect.down = True
+        file = self._settings(tmp_path, f"prefect: {{api: {prefect.api}}}\nstore: {tmp_path.as_uri()}\n")
+        said = prefect_queue.compute_status(file)
+        assert said["configured"] is True and said["pools"] == [] and "503" in said["error"]

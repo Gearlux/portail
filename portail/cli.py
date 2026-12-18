@@ -813,7 +813,8 @@ def worker_run(
         job: The job folder's URL (``file:///…`` or ``sftp://[user@]host/…``).
         cache: The cache's folder.
         cache_max: The most the cache keeps (``500G``, ``64M``).
-        settings: This machine's settings: ``origin: {DATA_ROOT: <url>, …}`` and ``known_hosts: <file>``.
+        settings: This machine's settings: ``origin: {DATA_ROOT: <url>, …}``, ``known_hosts: <file>``, and
+            ``in_place: false`` to copy even an origin on this machine (``file://``) into the cache.
         attempt: The queue's run this is (Prefect's flow run id); a run given up for another puts nothing back.
     """
     from portail.remote import RemoteError
@@ -827,7 +828,7 @@ def worker_run(
         origins = {
             str(root): Store(str(url), known_hosts=known_hosts) for root, url in (said.get("origin") or {}).items()
         }
-        held = Cache(Path(cache), max_bytes=size_of(cache_max))
+        held = Cache(Path(cache), max_bytes=size_of(cache_max), in_place=bool(said.get("in_place", True)))
         folder = Store(job, known_hosts=known_hosts)
     except RemoteError as exc:
         raise SystemExit(f"portail worker run: {exc}") from exc
@@ -876,6 +877,99 @@ def worker_start(
         raise SystemExit(f"portail worker start: {exc}") from exc
     if code:
         raise SystemExit(code)
+
+
+@worker_app.command(name="install")
+def worker_install(
+    pool: str = "",
+    name: str = "",
+    limit: int = 1,
+    cache: str = CACHE_FOLDER,
+    cache_max: str = "100G",
+    settings: str = COMPUTE_SETTINGS,
+    prefect: str = "prefect",
+    print_only: bool = False,
+) -> None:
+    """Install ``portail worker start`` as a service of this user (launchd on macOS, systemd on Linux): started at
+    login and again whenever it ends.
+
+    Args:
+        pool: The pool (``portail pool create``).
+        name: The worker's name in the pool; this machine's host name when empty.
+        limit: How many jobs it runs at once.
+        cache: The cache's folder.
+        cache_max: The most the cache keeps (``500G``).
+        settings: This machine's settings (``compute.yaml``).
+        prefect: The ``prefect`` command of Prefect's own environment.
+        print_only: Show the service's file and install nothing.
+    """
+    from portail.remote import RemoteError
+    from portail.remote.install import worker_unit
+
+    if not pool:
+        raise SystemExit("portail worker install: name the pool with --pool")
+    try:
+        unit = worker_unit(
+            prefect,
+            pool=pool,
+            name=name,
+            limit=limit,
+            cache=Path(cache),
+            cache_max=cache_max,
+            settings=Path(settings),
+        )
+    except RemoteError as exc:
+        raise SystemExit(f"portail worker install: {exc}") from exc
+    _installed("portail worker install", unit, print_only)
+
+
+def _installed(command: str, unit: Any, print_only: bool) -> None:
+    """``unit`` shown (``--print-only``) or installed, with how to take it away again."""
+    from portail.remote import RemoteError
+    from portail.remote.install import install, removal
+
+    if print_only:
+        print(f"# {unit.path}\n{unit.text}")
+        return
+    try:
+        install(unit)
+    except RemoteError as exc:
+        raise SystemExit(f"{command}: {exc}") from exc
+    where = (
+        f"its output: {unit.logs / (unit.label + '.log')}"
+        if unit.system == "Darwin"
+        else (
+            f"its output: journalctl --user -u {unit.name}; to keep it running after you log out: "
+            "loginctl enable-linger"
+        )
+    )
+    print(f"{unit.label} installed and started ({unit.path}); {where}")
+    print(f"to take it away: {removal(unit)}")
+
+
+server_app = LiquifyApp(name="server", description="The queue's server on this machine.", strict_flags=True)
+app.add_app(server_app, "server")
+
+
+@server_app.command(name="install")
+def server_install(prefect: str = "prefect", host: str = "0.0.0.0", port: int = 4200, print_only: bool = False) -> None:
+    """Install Prefect's server as a service of this user (launchd on macOS, systemd on Linux): started at login and
+    again whenever it ends, its database under ``~/.portail/prefect``, telemetry off.
+
+    Args:
+        prefect: The ``prefect`` command of Prefect's own environment.
+        host: The address it listens on (``0.0.0.0``: every network of this machine).
+        port: The port it listens on.
+        print_only: Show the service's file and install nothing.
+    """
+    from portail.remote import RemoteError
+    from portail.remote.install import server_unit
+
+    try:
+        unit = server_unit(prefect, host=host, port=port)
+    except RemoteError as exc:
+        raise SystemExit(f"portail server install: {exc}") from exc
+    _installed("portail server install", unit, print_only)
 
 
 pool_app = LiquifyApp(name="pool", description="The pools remote jobs are queued in.", strict_flags=True)
@@ -951,7 +1045,9 @@ __all__ = [
     "main",
     "pool_create",
     "pools",
+    "server_install",
     "server_line",
     "worker_run",
+    "worker_install",
     "worker_start",
 ]

@@ -227,3 +227,43 @@ class TestAnOriginOutOfReach:
             with cache.holding(manifest, _origins(origin)):
                 pass
         assert fetched == []
+
+
+class TestAnOriginOnThisMachine:
+    """With ``in_place``, an origin that is a folder of this machine (``file://``) is read where it is: each file
+    checked against the manifest, nothing copied, nothing counted against the cache's size."""
+
+    def test_is_read_where_it_is_and_nothing_is_fetched(self, tmp_path: Path, origin: Path, fetched: List[str]) -> None:
+        cache = Cache(tmp_path / "cache", max_bytes=1, in_place=True)
+        with cache.holding(_manifest(origin, 0, 1), _origins(origin)) as roots:
+            assert Path(roots["DATA_ROOT"]) == origin.resolve()
+        assert fetched == [] and not (tmp_path / "cache" / "data").exists()
+
+    def test_a_file_that_changed_there_is_refused_naming_it(self, tmp_path: Path, origin: Path) -> None:
+        manifest = _manifest(origin, 0, 1)
+        os.utime(origin / "pictures" / "p1.png", (MTIME + 99, MTIME + 99))
+        cache = Cache(tmp_path / "cache", max_bytes=1, in_place=True)
+        with pytest.raises(RemoteError, match=r"\$DATA_ROOT#pictures/p1.png was changed at"):
+            with cache.holding(manifest, _origins(origin)):
+                pytest.fail("the job never runs")
+
+    def test_a_file_missing_there_is_refused_naming_it(self, tmp_path: Path, origin: Path) -> None:
+        manifest = _manifest(origin, 0, 1)
+        (origin / "pictures" / "p0.png").unlink()
+        cache = Cache(tmp_path / "cache", max_bytes=1, in_place=True)
+        with pytest.raises(RemoteError, match=r"\$DATA_ROOT#pictures/p0.png is not at its origin"):
+            with cache.holding(manifest, _origins(origin)):
+                pass
+
+    def test_an_origin_over_sftp_is_still_fetched(self, tmp_path: Path, origin: Path, fetched: List[str]) -> None:
+        from tests.sftp_server import SftpServer
+
+        server = SftpServer(tmp_path / "keys")
+        try:
+            origins = {"DATA_ROOT": Store(server.url(origin), known_hosts=server.known_hosts)}
+            cache = Cache(tmp_path / "cache", max_bytes=10_000, in_place=True)
+            with cache.holding(_manifest(origin, 0), origins) as roots:
+                assert Path(roots["DATA_ROOT"]) == tmp_path / "cache" / "data" / "DATA_ROOT"
+            assert fetched == ["pictures/p0.png"]
+        finally:
+            server.close()
